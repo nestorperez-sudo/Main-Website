@@ -1,20 +1,20 @@
-const store = require("../data/store");
+const { studySessionsModel } = require("../models");
 const { validateStudySession } = require("../validators/studySessionsValidator");
 const { checkCourseExists } = require("./courseCheck");
 
 const parseId = (req) => Number(req.params.id); // "abc" -> NaN -> matches nothing -> 404
 
-// Body shape (validator) + the course must exist (store).
+// Body shape (validator) + the course must exist (database).
 const validate = (body) => checkCourseExists(validateStudySession(body));
 
 // GET /api/study-sessions
 function list(req, res) {
-    res.json(store.findAll("studySessions"));
+    res.json(studySessionsModel.findAll());
 }
 
 // GET /api/study-sessions/:id
 function getOne(req, res) {
-    const session = store.findById("studySessions", parseId(req));
+    const session = studySessionsModel.findById(parseId(req));
     if (!session) {
         return res.status(404).json({ error: "Not found" });
     }
@@ -28,14 +28,14 @@ function create(req, res) {
         return res.status(400).json({ errors });
     }
 
-    const session = store.insert("studySessions", value);
+    const session = studySessionsModel.insert(value);
     res.status(201).location(`/api/study-sessions/${session.id}`).json(session);
 }
 
 // PUT /api/study-sessions/:id   (replaces the whole session)
 function replace(req, res) {
     const id = parseId(req);
-    if (!store.findById("studySessions", id)) {
+    if (!studySessionsModel.findById(id)) {
         return res.status(404).json({ error: "Not found" });
     }
 
@@ -44,12 +44,12 @@ function replace(req, res) {
         return res.status(400).json({ errors });
     }
 
-    res.json(store.replace("studySessions", id, value));
+    res.json(studySessionsModel.replace(id, value));
 }
 
 // DELETE /api/study-sessions/:id
 function remove(req, res) {
-    if (!store.remove("studySessions", parseId(req))) {
+    if (!studySessionsModel.remove(parseId(req))) {
         return res.status(404).json({ error: "Not found" });
     }
     res.status(204).end();

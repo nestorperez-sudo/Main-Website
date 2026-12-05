@@ -6,18 +6,29 @@ Resources: **courses** (main), tasks, events, study-sessions, grades, users
 
 ## Run it
 
-Requires Node 18+. Nothing else.
+Requires Node 20.6+ (for `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package.
 
 ```
 npm install
+cp .env.example .env     (on Windows: copy .env.example .env) then set a long random JWT_SECRET
+npm run db:reset         builds app.db from migrations/ and loads seed.sql
 npm start          -> open http://localhost:3000
 ```
 
-While developing, `npm run dev` does the same but restarts the server whenever a file changes (Node 18.11+; each restart resets the data).
+While developing, `npm run dev` does the same but restarts the server whenever a file changes.
 
 Open the site from the server at `http://localhost:3000`, not by double-clicking an HTML file or with a "live server" extension: the pages call the API on the same origin.
 
-Data lives in memory: restarting the server resets it to the seed data. Seed dates are relative to the day the server starts, so there is always something on today's dashboard and schedule.
+Data lives in a SQLite file (`DATABASE_FILE` in `.env`, by default `app.db`) and survives restarts. `npm run db:reset` deletes it and rebuilds it from scratch (stop the server first). `npm run db:migrate` only applies migrations that have not run yet, keeping the data. Seed dates are relative to the moment `db:reset` runs, so there is always something on today's dashboard and schedule: run it again on another day to refresh them.
+
+`.env` holds the real values and is never committed (it is in `.gitignore`, like `*.db`). `.env.example` shows the variable names with fake values.
+
+### Demo users
+
+| Name | Email | Password |
+| --- | --- | --- |
+| Alex Lopez | alex@example.com | demo1234 |
+| Sam Rivera | sam@example.com | demo1234 |
 
 ## Resources
 
@@ -102,17 +113,18 @@ Rules that apply to every resource:
 | --- | --- | --- |
 | id | number | server-generated, ignored if sent |
 | name | string | required, 1–60 characters |
-| email | string | required, valid email format, max 100 characters |
+| email | string | required, valid email format, max 100 characters, not used by another user (case ignored) |
 | university | string \| null | optional, max 80 characters |
 | degree | string \| null | optional, max 80 characters |
 | weeklyGoal | number | optional, integer from 1 to 80 (hours); defaults to `15` |
 | dailyGoal | number | optional, integer from 1 to 12 (hours); defaults to `2` |
 | theme | string | optional, one of `light`, `dark`, `system`; defaults to `system` |
 | language | string | optional, one of `en`, `es`; defaults to `en` |
+| password | string | write-only: required on `POST`, 8–72 characters, not trimmed; ignored on `PUT` |
 
 Passwords are stored only as a bcrypt hash in a password_hash column (Practice 2, Part B). The API never returns password_hash.
 
-Deleting a course also deletes its tasks, events, study sessions and grades, so no item points to a course that no longer exists.
+Deleting a course also deletes its tasks, events, study sessions and grades (`ON DELETE CASCADE` in the database), so no item points to a course that no longer exists.
 
 ## Endpoints
 
@@ -153,7 +165,9 @@ Deleting a course also deletes its tasks, events, study sessions and grades, so 
 Common behaviour:
 
 - `GET /api/courses` filters combine. `search` is a case-insensitive match on `name` or `code`. `semester` must be one of the closed-set values and `archived` must be `true` or `false`; any other value returns `400`.
+- `GET /api/courses` filtering and `GET /api/courses/stats` run in SQL (`WHERE … LIKE ?`, `COUNT`, `SUM`, `AVG`, `GROUP BY`).
 - `GET /api/courses/stats` is computed on every request, never stored.
+- `POST` and `PUT /api/users` with an email another user already has returns `400` with an error on `email`.
 - `201` responses include a `Location` header, e.g. `Location: /api/courses/5`, and the created item in the body.
 - `204` responses have an empty body.
 - A `400` from a validator lists every problem at once: `{ "errors": [ { "field", "message" } ] }`. A body that is not valid JSON also returns `400`.
@@ -663,19 +677,20 @@ Response:
 }
 ```
 
-**POST /api/users** → `201`, `Location: /api/users/2`
+**POST /api/users** → `201`, `Location: /api/users/3`
 
 Request body:
 ```json
 {
   "name": "Pablo Laguna",
-  "email": "pablo@example.com"
+  "email": "pablo@example.com",
+  "password": "longenough1"
 }
 ```
-Response:
+Response (the password is never sent back):
 ```json
 {
-  "id": 2,
+  "id": 3,
   "name": "Pablo Laguna",
   "email": "pablo@example.com",
   "university": null,
@@ -790,7 +805,7 @@ Response:
 
 `postman/studyflow.postman_collection.json` (Collection v2.1) covers the full CRUD of the main resource, `courses`.
 
-1. Start the server with `npm start`. Restart it before each run so it starts from the seed data.
+1. Run `npm run db:reset` (with the server stopped), then `npm start`. Data now survives restarts, so reset before each run to start from the seed data.
 2. In Postman: **Import** → choose `postman/studyflow.postman_collection.json`.
 3. Open the collection → **Run** (Collection Runner) → **Run Study Flow API**. The requests must run in this order:
 
@@ -821,7 +836,7 @@ Express serves the pages from `public/`. `public/js/api.js` holds `apiRequest(me
 | `schedule.html` | `schedule.js` | `GET /api/events`, `GET /api/courses`; `POST`, `PUT`, `DELETE /api/events` |
 | `statistics.html` | `statistics.js` | `GET /api/users` (weekly goal), `/api/courses`, `/api/tasks`, `/api/study-sessions`; `POST`, `PUT`, `DELETE /api/study-sessions` |
 | `settings.html` | `settings.js` | `GET /api/users`; `PUT /api/users/:id` (Save changes); `DELETE /api/users/:id` (Delete account) |
-| `login.html` | `login.js` | `POST /api/users` (sign-up). Sign-in is a prototype: the brief does not require authentication. |
+| `login.html` | `login.js` | `POST /api/users` (sign-up: name, email, password). Sign-in is still a prototype until Part B. |
 
 `main.js` runs on every app page and has no API calls: sidebar, popup open/close, notifications popover and the Weekly/Daily switch.
 
@@ -834,9 +849,11 @@ Without login, the app treats the first user as "you" (dashboard greeting, weekl
 - **Invalid query parameters are rejected with `400`, not ignored.** If `?archived=yes` were ignored, the client would get every course and believe the filter worked. A `400` with the same `{ errors }` shape as the validators makes the mistake visible. Query parameters the API does not know are ignored.
 - **`express.static` is mounted in `app.js` after the logger and JSON parser and before the `/api` routers.** Page requests are logged like API calls. Pages and API never share a path (`/courses.html` vs `/api/courses`), so the order between them does not change behaviour. Both come before the JSON 404 and the error handler, which must be last.
 - **Searching and filtering happen on the server.** The client only sends the query string and shows what comes back. The browser never has to download every item to filter it, and the rule for what matches lives in one place that every client (the pages, Postman) shares.
-- **Validators check shape; controllers check that `courseId` exists.** A validator only looks at the request body. Whether a course with that id exists depends on the stored data, so the controller checks it (`controllers/courseCheck.js`) and adds the problem to the same error list, so every error still comes back at once.
-- **Deleting a course deletes its tasks, events, study sessions and grades.** Otherwise those items would point to a course that no longer exists.
-- **The store hands out copies.** `store.js` returns copies of its objects, so a controller can't change stored data by accident. Only the store's functions change the arrays, which is what lets a database replace it later.
+- **Validators check shape; controllers check that `courseId` exists and that an email is free.** A validator only looks at the request body. Whether a course with that id exists, or another user already has that email, depends on the stored data, so the controller checks it (`controllers/courseCheck.js`, `controllers/emailCheck.js`) and adds the problem to the same error list, so every error still comes back at once. The database's FOREIGN KEY and UNIQUE constraints are a safety net behind these checks, but on their own they would give a `500` instead of a message next to the field.
+- **Routes → controllers → models → database.** Only `src/models/` runs SQL, one model per resource, with the same method names the controllers used with the old in-memory store (`findAll`, `findById`, `insert`, `replace`, `remove`). `src/db/connection.js` opens the file once and turns on foreign keys; `src/models/index.js` hands that connection to every model.
+- **Every value goes through a `?` placeholder.** User input is sent to SQLite separately from the SQL text, so it can never change the query. The course filter only joins our own fixed pieces of SQL (`semester = ?`); the search term goes in as a value (`%term%`).
+- **`ON DELETE` for each foreign key.** `tasks`, `study_sessions` and `grades` require a course, so they use `CASCADE`: they cannot exist without it, and `/stats` must not count grades of a deleted course. `events.course_id` is optional; it also uses `CASCADE` because an event linked to a course (its lectures, its exam) means nothing once the course is gone, while events with no course are not affected.
+- **Seed dates are relative.** `seed.sql` uses `date('now', 'localtime', '+3 days')` instead of fixed dates, so the demo data always has items today and in the coming days, whenever `db:reset` runs.
 - **`PUT` replaces the whole item.** It runs the same validator as `POST`, so optional fields that are left out go back to their defaults.
 
 ## AI

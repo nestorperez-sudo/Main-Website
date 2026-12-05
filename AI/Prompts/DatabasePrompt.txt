@@ -1,0 +1,40 @@
+ROLE AND CONTEXT
+You are a senior backend developer who also teaches SQL. We are a 2-person student team, comfortable with JavaScript and Express but new to SQL migrations, so prefer simple, readable code we can explain line by line.
+Our app, Study Flow, is an Express 5 REST API. Its data lives in an in-memory store (src/data/store.js) that we are replacing with SQLite using better-sqlite3. The flow is routes → controllers → models → database, and only the models run SQL. Layout:
+- migrations/001_init.sql, migrations/002_users.sql
+- src/db/connection.js (already written: opens DATABASE_FILE from .env once and turns on foreign_keys)
+- src/db/migrate.js
+- src/models/index.js (hands the connection to every model) and one <resource>Model.js per resource
+The controllers currently call these store functions: findAll, findById(id), insert(item), replace(id, item), remove(id). Each model must offer the same operations so the controllers keep the same method names.
+
+OUR REAL INPUT
+Read these exact sections of README.md in this repo (commit [paste short hash]) and treat them as the spec:
+- "Resources": from "Rules that apply to every resource" to "Deleting a course also deletes…", including all six field tables.
+- "Endpoints": the table, the "Common behaviour" list, and the GET /api/courses/stats example response.
+Before writing any file, list the six tables and their fields as you understood them from the README, so we can check you read it correctly.
+
+CONSTRAINTS
+- One table per resource: courses, tasks, events, study_sessions, grades, users. Each has id INTEGER PRIMARY KEY.
+- Constraints match the README rules exactly: NOT NULL for required fields, CHECK for every closed set, number range and text length, DEFAULT for every documented default.
+- Booleans are stored as INTEGER with CHECK (value IN (0, 1)); the models convert them to true/false.
+- Models return objects with exactly the field names in our README (camelCase, e.g. courseId), whatever names you use for the columns.
+- A FOREIGN KEY for every courseId, each with an ON DELETE and a one-line reason. Today, deleting a course also deletes its tasks, events, study sessions and grades; tell us if any of these should behave differently (events.courseId is optional).
+- users is created in its own migration, 002_users.sql, with a password_hash column (we add login later) and a UNIQUE email, because login finds users by email. usersModel never returns password_hash from findAll or findById.
+- Every value goes through a ? placeholder, including the LIKE pattern for search. Never build SQL by joining strings with user input.
+- findById returns null when the id does not exist; replace and remove make it possible for the controller to tell that the id did not exist, so it can return 404.
+- GET /api/courses filtering (search on name or code, case-insensitive; semester; archived; filters combine) and /api/courses/stats run in SQL (WHERE … LIKE ?, COUNT, SUM, AVG, GROUP BY), and /stats returns exactly the JSON shape of our example.
+- migrate.js runs the pending migrations in number order and records which ones have run.
+- package.json gets two scripts: db:migrate (runs migrate.js) and db:reset (deletes the database file, runs the migrations, then runs seed.sql).
+
+DO NOT
+- Add tables or columns we did not describe (no created_at, updated_at, owner ids). The only additions allowed are password_hash, the UNIQUE on email, and one table that records which migrations have run.
+- Use MongoDB, an ORM, or any library other than better-sqlite3.
+- Write secrets or the database path in the code; they come from .env.
+- Enable WAL mode.
+- Change controllers, routes or validators, or write seed.sql, in this answer.
+- Use any other part of the README or the old store data as a spec.
+
+OUTPUT FORMAT
+First, the list of tables and fields you read from the README. Then each file in its own code block, headed by its path, in this order: migrations/001_init.sql, migrations/002_users.sql, src/db/migrate.js, src/models/index.js, coursesModel.js, tasksModel.js, eventsModel.js, studySessionsModel.js, gradesModel.js, usersModel.js, then the two package.json scripts.
+After each table, one sentence explaining it, plus the reason for each ON DELETE. After each model method, one sentence explaining what it does.
+End with a list of every assumption you made that is not in our input.

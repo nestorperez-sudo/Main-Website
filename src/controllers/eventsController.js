@@ -1,20 +1,20 @@
-const store = require("../data/store");
+const { eventsModel } = require("../models");
 const { validateEvent } = require("../validators/eventsValidator");
 const { checkCourseExists } = require("./courseCheck");
 
 const parseId = (req) => Number(req.params.id); // "abc" -> NaN -> matches nothing -> 404
 
-// Body shape (validator) + the course must exist if one was given (store).
+// Body shape (validator) + the course must exist if one was given (database).
 const validate = (body) => checkCourseExists(validateEvent(body));
 
 // GET /api/events
 function list(req, res) {
-    res.json(store.findAll("events"));
+    res.json(eventsModel.findAll());
 }
 
 // GET /api/events/:id
 function getOne(req, res) {
-    const event = store.findById("events", parseId(req));
+    const event = eventsModel.findById(parseId(req));
     if (!event) {
         return res.status(404).json({ error: "Not found" });
     }
@@ -28,14 +28,14 @@ function create(req, res) {
         return res.status(400).json({ errors });
     }
 
-    const event = store.insert("events", value);
+    const event = eventsModel.insert(value);
     res.status(201).location(`/api/events/${event.id}`).json(event);
 }
 
 // PUT /api/events/:id   (replaces the whole event)
 function replace(req, res) {
     const id = parseId(req);
-    if (!store.findById("events", id)) {
+    if (!eventsModel.findById(id)) {
         return res.status(404).json({ error: "Not found" });
     }
 
@@ -44,12 +44,12 @@ function replace(req, res) {
         return res.status(400).json({ errors });
     }
 
-    res.json(store.replace("events", id, value));
+    res.json(eventsModel.replace(id, value));
 }
 
 // DELETE /api/events/:id
 function remove(req, res) {
-    if (!store.remove("events", parseId(req))) {
+    if (!eventsModel.remove(parseId(req))) {
         return res.status(404).json({ error: "Not found" });
     }
     res.status(204).end();

@@ -8,15 +8,38 @@ const LANGUAGES = ["en", "es"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /*
+ * Password rule, used only when an account is created.
+ * Not trimmed: spaces are part of a password. At most 72 characters
+ * because bcrypt ignores anything after its first 72 bytes.
+ */
+function password(input) {
+    if (input === undefined || input === null || input === "") {
+        return { error: "This field is required." };
+    }
+    if (typeof input !== "string") {
+        return { error: "Must be text." };
+    }
+    if (input.length < 8) {
+        return { error: "Must be at least 8 characters." };
+    }
+    if (input.length > 72) {
+        return { error: "Must be at most 72 characters." };
+    }
+    return { value: input };
+}
+
+/*
  * Validates the body of POST and PUT /api/users.
  * Returns { valid, errors: [{ field, message }], value } (value = known fields only).
- * No password field: the brief does not require authentication, so a
- * password sent by the sign-up form is stripped like any unknown field.
+ *
+ * POST calls it with { requirePassword: true }: a new account needs a password.
+ * PUT calls it without: editing the profile never changes the password, so a
+ * password sent to PUT is stripped like any unknown field.
  */
-function validateUser(body) {
+function validateUser(body, { requirePassword = false } = {}) {
     const input = asObject(body);
 
-    return collect({
+    const checks = {
         name: text(input.name, { required: true, max: 60 }),
         email: text(input.email, {
             required: true,
@@ -30,7 +53,13 @@ function validateUser(body) {
         dailyGoal: number(input.dailyGoal, { integer: true, min: 1, max: 12, defaultValue: 2 }),
         theme: oneOf(input.theme, THEMES, { defaultValue: "system" }),
         language: oneOf(input.language, LANGUAGES, { defaultValue: "en" })
-    });
+    };
+
+    if (requirePassword) {
+        checks.password = password(input.password);
+    }
+
+    return collect(checks);
 }
 
 module.exports = { validateUser, THEMES, LANGUAGES };

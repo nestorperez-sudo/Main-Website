@@ -49,8 +49,8 @@ function validatePasswordMatch() {
 signupPassword.addEventListener("input", validatePasswordMatch);
 confirmPassword.addEventListener("input", validatePasswordMatch);
 
-/* Sign up: POST /api/users. Only name and email are sent; passwords are not
-   stored because the brief does not require authentication. */
+/* Sign up: POST /api/users. The server stores only a bcrypt hash of the
+   password, never the password itself. */
 signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearFormErrors(signupForm);
@@ -66,7 +66,8 @@ signupForm.addEventListener("submit", async (event) => {
     try {
         const user = await apiRequest("POST", "/users", {
             name: signupForm.elements.name.value,
-            email: signupForm.elements.email.value
+            email: signupForm.elements.email.value,
+            password: signupForm.elements.password.value
         });
         signupForm.reset();
         signupStatus.textContent = `Account created for ${user.name}. You can now sign in.`;
