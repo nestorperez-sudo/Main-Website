@@ -1,4 +1,4 @@
-# Study Flow — Practice 1
+# Study Flow — Practice 2
 
 Authors: Néstor Pérez, Pablo Laguna
 
@@ -32,11 +32,11 @@ Data lives in a SQLite file (`DATABASE_FILE` in `.env`, by default `app.db`) and
 
 ## Authentication
 
-**Approach: a JWT sent in the `Authorization: Bearer <token>` header.** We compared it with a server-side session cookie. Sessions give a real logout, but need `express-session` and a store, and the default in-memory store logs everyone out on every server restart. A JWT keeps the server stateless, is tested in Postman with one header, and with Vite's `/api` proxy the browser sees one origin, so we don't need cookies.
+**Approach: a JWT sent in the `Authorization: Bearer <token>` header.** We compared it with a server-side session cookie. Sessions give a real logout, but need `express-session` and a store, and the default in-memory store logs everyone out on every server restart. A JWT keeps the server stateless, is tested in Postman with one header, and with Vite's `/api` proxy the browser sees one origin, so we don't need CORS, and the same header works in Postman and the browser.
 
 - `POST /api/auth/signup` and `POST /api/auth/login` return `{ token, user }`. The token is signed with `JWT_SECRET` from `.env` and lasts 24 hours.
 - Passwords are stored only as bcrypt hashes (`bcryptjs`, a pure-JavaScript implementation of bcrypt, cost 10) and never returned. Length is 8–72 **bytes**, bcrypt's limit.
-- **401**: no token, a bad token or an expired token, or a wrong email or password (one message for both, so nobody can test which emails exist).
+- **401**: no token, a bad token or an expired token, or a wrong email or password (one message for both, so nobody can test which emails exist). `GET /api/users` and `GET /api/users/:id` also need a token, because they show emails.
 - **403**: logged in but not allowed. A user can only edit or delete their own account.
 - The React app keeps the token in `localStorage` so it survives a refresh. The risk is that an XSS bug could steal it; React escapes everything it renders, we never use `dangerouslySetInnerHTML`, and the token expires after 24 hours. Changing `JWT_SECRET` invalidates every token at once.
 
@@ -880,6 +880,9 @@ Without login, the app treats the first user as "you" (dashboard greeting, weekl
 - **`PUT` replaces the whole item.** It runs the same validator as `POST`, so optional fields that are left out go back to their defaults.
 - **Every select gets its options from the API.** `GET /api/options` returns each list the client shows in a select, built from the same constants the validators use, so a select can never offer a value the server rejects. The tasks sort options come from there too, like every other list, so the client hard-codes none.
 - **Settings has no week-start, time-format or time-zone selects.** No column stores them, so they never saved anything. We removed them rather than show controls that do nothing.
+- **Reading is public; writing needs a token.** Every `POST`, `PUT` and `DELETE` on the six resources uses `requireAuth`. `GET /api/users` and `GET /api/users/:id` are the exception: they need a token too, because they would expose every user's email.
+- **403 is checked before 404 on `/api/users/:id`.** `PUT /api/users/999` returns `403`, not `404`: you may not touch other accounts at all, so whether they exist is none of your business.
+- **The user id comes from the token, never from the body or the URL.** The middleware sets `req.user.id`; the controller compares it, as a number, with the `:id` in the URL.
 
 ## AI
 
