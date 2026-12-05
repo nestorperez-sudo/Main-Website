@@ -11,7 +11,7 @@
     "db:reset": "node --env-file=.env src/db/migrate.js --reset"
   },
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

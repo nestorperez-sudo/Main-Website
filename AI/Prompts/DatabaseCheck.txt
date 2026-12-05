@@ -1,0 +1,45 @@
+Act as the professor grading Part A of Practice 2 (G247, CUNEF). Audit our finished Stage A strictly against docs/Practice_2_Full_Stack_Application.pdf (section 3) and our README. Report only: do not change any files.
+
+Check:
+1. One table per resource, id INTEGER PRIMARY KEY, constraints matching src/validators/ field by field, no columns beyond the README (except password_hash, UNIQUE email, migrations table).
+2. An FK for every courseId, each with an ON DELETE and its reason. users in its own migration.
+3. connection.js opens the DB once with foreign_keys on; only src/models/ runs SQL; store.js and every reference to it gone.
+4. Every value uses ?: grep '${' and '+' in SQL strings and judge every hit. Filter and /stats run in SQL.
+5. seed.sql has rows in every table that make the filters and /stats meaningful, plus 2 demo users with bcrypt hashes.
+6. Clean clone in a temp folder → npm install → cp .env.example .env → npm run db:reset: no errors.
+7. .env and *.db are gitignored and never committed (git log --all); start uses --env-file.
+8. With the server running, curl one request per endpoint in our Postman collection: the behaviour must be unchanged, password_hash never returned, a duplicate email gives 400, not 500.
+
+Every verdict needs evidence (file:line or command + output). Don't report style preferences as failures.
+Output: a table: # | PASS/FAIL/PARTIAL | Evidence | Fix (if not PASS). Then the FAILs, most costly first, and one line listing anything you couldn't check.
+
+
+RESPONSE 
+# Part A audit: one FAIL, one PARTIAL
+
+**Audited:** commit `d841d50`, against section 3 of the Practice 2 brief and your README. `docs/` isn't in the repo, so I used the brief PDF you attached earlier. I changed no files in your repo; all tests ran in memory or in a scratch clone.
+
+| # | Verdict | Evidence | Fix (if not PASS) |
+|---|---|---|---|
+| 1 | **PARTIAL** | **Passes:** 6 resource tables, each with `id INTEGER PRIMARY KEY` (`PRAGMA table_info`). Columns match the README exactly, plus `password_hash` ([002_users.sql:17](migrations/002_users.sql#L17)) and `migrations(name)`. NOT NULL, CHECK and DEFAULT match the validators for the closed sets, ranges, lengths, dates and times. **Gaps**, found by inserting straight into an in-memory copy of the schema, all **ACCEPTED**: `credits = 6.5` (stored with `typeof = real`), `minutes = 45.5`, `weekly_goal = 1.5`, `daily_goal = 2.5` (the validators require whole numbers); `email = ''` (the validator says required; the CHECK is only `length(email) <= 100` at [002_users.sql:9](migrations/002_users.sql#L9)); `meeting_times = ''` (the validator stores `null` instead). The API can't produce any of these, because the validators run first. | Add `AND credits = CAST(credits AS INTEGER)` to the CHECKs on `credits`, `minutes`, `weekly_goal` and `daily_goal`. Change the email CHECK to `length(email) BETWEEN 1 AND 100`, and the optional text CHECKs to `BETWEEN 1 AND n`. Nothing has been deployed, so editing 001/002 and running `db:reset` is enough. |
+| 2 | **PASS** | All 4 `course_id` foreign keys are `ON DELETE CASCADE`, with the reason in a comment next to each ([001_init.sql:28](migrations/001_init.sql#L28), [47](migrations/001_init.sql#L47), [56](migrations/001_init.sql#L56), [66](migrations/001_init.sql#L66)) and again in the README (line 855). `users` is created only in [002_users.sql:4](migrations/002_users.sql#L4); the `migrations` table records `001_init.sql, 002_users.sql`. | — |
+| 3 | **PASS** | [connection.js:22-28](src/db/connection.js#L22-L28) opens the file once, runs `foreign_keys = ON` and exports the connection. Querying it returns `[{"foreign_keys":1}]`. Grepping for `.prepare/.exec/.pragma` outside `src/models/` finds only `connection.js` (the pragma) and `migrate.js` (running the migrations, which is that file's job in the brief's layout). `src/data/` is gone, and grepping for `store` references finds nothing. | — |
+| 4 | **PASS** | There are 15 `${` hits, all in models. 13 insert the constant `COLUMNS` list. `coursesModel.js:75-76` inserts `${where}`, which is built only from the fixed strings at lines 62/66/70. `coursesModel.js:63` builds `%term%` as a **bound value**, pushed into `values`, not into the SQL. Grepping models and db for `+` string joins finds nothing. Filtering happens at lines 62-71 with `LIKE ?` and `= ?`; `/stats` uses `COUNT`, `SUM`, `AVG` and `GROUP BY` (lines 25-31). The controller has no `.filter` or `.reduce`. | — |
+| 5 | **PASS** | Row counts: courses 6, tasks 7, events 7, study_sessions 10, grades 8, users 2. Both semesters and both archived values are present (fall/active 4, fall/archived 1, spring/active 1), and both done values (planned 3, done 7). Both users have a `$2b$10$` hash of 60 characters, which bcryptjs confirms against `demo1234`. | — |
+| 6 | **FAIL** | `git clone` → `npm install` fails with **`gyp ERR! … missing any VC++ toolset`**: npm ran `better-sqlite3`'s install script, `node-gyp rebuild` (npm log, lines 155–196). `db:reset` then fails with `Cannot find module 'better-sqlite3'`. Your own folder hid this, because npm skipped that script there and used the prebuilt `win32-x64.node`. With `npm install --ignore-scripts`, the same clone runs `db:reset` without errors and gives the correct `/stats`. **Also:** `package-lock.json` shows better-sqlite3 13.2 requires `node >=22`, while [package.json:14](package.json#L14) and README line 9 say 20.6+. | Commit a one-line `.npmrc` containing `ignore-scripts=true`. I tested it on the clean clone: plain `npm install` → `db:reset` worked, with foreign keys on. better-sqlite3 includes prebuilt binaries for Windows, macOS and Linux (x64 and arm64), and `npm start` / `npm run` still run normally. Also change `engines` and the README to **Node 22+**. |
+| 7 | **PASS** | `git log --all -- .env '*.db' '*.db-journal'` returns nothing, and no such file name appears anywhere in history. The rules are in [.gitignore:5-11](.gitignore#L5-L11) (`.env`, `*.db`, `*.db-journal`, plus `-wal`/`-shm`). `start` is `node --env-file=.env src/server.js` ([package.json:8](package.json#L8)). | — |
+| 8 | **PASS** | curl, collection order: 1 → `201` + `Location: /api/courses/7`; 2 → `200`; 3 → `200`; 4 → `200`; 5 → `204`; 6 → `404`; 7 → `400` with the full errors array; 8 → `200` `[Calculus II]`; 9 → `400`; 10 → `200` with the same body as the README. `GET /users` contains 0 matches for `hash`, `password` or `$2b`. Duplicate email: POST `ALEX@example.com` → `400` on `email`; PUT user 2 with alex's email → `400` on `email`. The server log has 0 `500` responses. | — |
+
+## FAILs, most costly first
+1. **#6, clean install** (most costly). The brief requires `db:reset` to work "on a clean clone", and Practice 1 requires that "`npm install` … work from a clean clone; the README is all a reader needs". If `npm install` breaks on the grader's machine, nothing else can be checked or demoed. Your teammate's PC would likely hit the same error, so test the fix on it. The fix is one `.npmrc` line plus changing Node 20.6 to 22.
+2. **#1, partial**. The schema is looser than the validators on whole numbers and empty strings. The API can't produce such data, so this is a few points at most, but a grader comparing the CHECKs with the validators one by one will see it.
+
+**Couldn't check:** whether `npm install` also fails on the grader's OS (on macOS/Linux with build tools, node-gyp would probably compile); the Postman test scripts themselves (curl checks status codes and bodies only, and newman was blocked earlier); the SQL lab checklist (it isn't in the repo).
+
+ADDED FURTHER FEEDBACK
+I stopped you mid-way. First, list exactly which files you already changed and what is half-done.
+Then:
+- Apply fix #1 (tighter CHECKs in 001/002) and run db:reset. Show me that credits = 6.5 and email = '' are now rejected.
+- Update engines and the README to Node 22+ only after showing me the better-sqlite3 engines line from package-lock.json.
+- Do NOT add the .npmrc yet. If you already created it, delete it. We will first test a clean clone on my teammate's machine without it.
+For each change, give the diff and one sentence explaining it.

@@ -6,7 +6,7 @@ Resources: **courses** (main), tasks, events, study-sessions, grades, users
 
 ## Run it
 
-Requires Node 20.6+ (for `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package.
+Requires Node 22+ (needed by `better-sqlite3`; also gives `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package.
 
 ```
 npm install
