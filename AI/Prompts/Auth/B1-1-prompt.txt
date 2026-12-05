@@ -1,0 +1,17 @@
+Fix the clean-clone install. Our AI consultant reproduced it outside your sandbox, on a fresh clone of 1c94022 with Node 22: npm install fails because npm runs node-gyp rebuild for better-sqlite3 (binding.gyp, no install script), even though the package ships prebuilds/ for win32, darwin and linux. With --ignore-scripts, the same clone installed and db:reset worked.
+
+1. Add the .npmrc you proposed in the audit (ignore-scripts=true), with a one-line comment explaining why.
+2. README "Run it": add one sentence saying .npmrc makes npm use the prebuilt SQLite binaries, so no C++ build tools are needed.
+3. AI/WORKFLOW.md: in 5.6, replace "Still pending: Pablo's clean-clone test…" with the result above (failure reproduced outside the sandbox, so the .npmrc was justified and is now added; Pablo's clean clone is the final confirmation, with the .npmrc in place). Update L5 in section 10 and the clean-clone items in section 11 and Pablo's checklist to match.
+4. Test: delete node_modules, run npm install, then npm run db:reset and npm start, and show the output.
+
+Don't change anything else. Show the diffs, then the test output.
+
+
+-------------
+Correction before committing: you run on our Windows PC (C:\Users\perez), not in a sandbox. So the audit's install failure ("missing any VC++ toolset") was real on our machine from the start; the consultant's sandbox theory was wrong. The consultant's own test failed for a different reason (header download blocked) but showed the mechanism: npm runs node-gyp rebuild although prebuilds/ ships, and --ignore-scripts fixes it.
+
+Update AI/WORKFLOW.md to say exactly that, in 5.6, L5 (section 10), the section 11 item, section 6 item 4 and the section 7 row (".npmrc": Added, after confirming the failure was real on our Windows PC). In section 6, under "The reviewer (consultant) was wrong", add: "It suspected the install failure came from the AI's sandbox; Claude Code runs on our PC, so the failure was real (no C++ build tools)."
+
+Also keep the package-lock.json change from npm install (hasInstallScript), so a fresh npm install doesn't leave the tree dirty.
+Show the diffs only.

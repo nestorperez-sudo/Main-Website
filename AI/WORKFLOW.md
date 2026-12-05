@@ -157,13 +157,13 @@ Evidence files are in `AI/Prompts/`. Commits are on `main`.
 - **Prompt:** `Database/A-audit-1-prompt.txt`. "Act as the professor grading Part A…" with 8 checks, evidence (file:line or command + output) required for every verdict, and **report only, change nothing**. The consultant first wrote a long version and then, at our request, a much shorter one, which is the one we sent.
 - **What came back:** a PASS/FAIL table, with evidence for each row. The reply and our follow-up are pasted inside the same .txt.
   - **PARTIAL #1: the schema was looser than the validators.** By inserting directly into an in-memory copy of the schema, it found that `credits = 6.5`, `minutes = 45.5`, `weekly_goal = 1.5`, `daily_goal = 2.5`, `email = ''` and `meeting_times = ''` were all **accepted**. The API couldn't produce these values, because the validators run first, but the brief asks for constraints that match the validators. **This is the error the AI introduced in A2-1. Its own A2 self-test (15 bad inserts) missed it, and our audit caught it.** ← The best candidate for "one error it introduced that you caught".
-  - **FAIL #6: a clean clone failed.** `npm install` on a fresh clone in its environment failed (`node-gyp`, missing VC++ toolset) while building better-sqlite3. It proposed a `.npmrc` with `ignore-scripts=true`, plus Node 22+.
+  - **FAIL #6: a clean clone failed.** `npm install` on a fresh clone on our Windows PC failed (`node-gyp`: "missing any VC++ toolset") while building better-sqlite3. Claude Code runs on our PC, not in a sandbox, so this failure was real. It proposed a `.npmrc` with `ignore-scripts=true`, plus Node 22+.
   - Everything else passed: no `${` with user values, FKs on, the filter and `/stats` in SQL, the seed meaningful, no `.env`/`.db` ever committed, all endpoints unchanged, duplicate email → 400.
 - **What we decided:**
   - Tighten the CHECKs (`x = CAST(x AS INTEGER)` for whole numbers; `BETWEEN 1 AND n` for optional text and email). We **edited 001/002 in place instead of adding a 003**, because no database had been deployed, and SQLite can't change a CHECK without rebuilding the table.
-  - **We did not accept the `.npmrc` blindly.** `ignore-scripts=true` turns off every install script, and the failure might come from the AI's sandbox (its downloads were blocked, the same way newman was blocked). We **interrupted** Claude Code, which had already started applying it, and sent: list what you changed; apply the CHECK fix and prove it; change Node to 22+ **only after showing the lockfile evidence**; delete the `.npmrc`; we'll test a clean clone on a second machine first.
+  - **We did not accept the `.npmrc` blindly.** `ignore-scripts=true` turns off every install script, and the consultant suspected the failure came from the AI's sandbox (its downloads were blocked, the same way newman was blocked). That theory was wrong (see **Result** below). We **interrupted** Claude Code, which had already started applying it, and sent: list what you changed; apply the CHECK fix and prove it; change Node to 22+ **only after showing the lockfile evidence**; delete the `.npmrc`; we'll test a clean clone on a second machine first.
 - **What came back from the fix:** the diffs; proof (`credits = 6.5` and `email = ''` now rejected, row counts unchanged); `package-lock.json` showing better-sqlite3 needs `node >= 22`, so engines and the README were updated; the `.npmrc` deleted.
-- **Still pending:** **Pablo's clean-clone test** (Node 22+, no `.npmrc`). If `npm install` works, the `.npmrc` isn't needed and the failure was the sandbox. If it fails with a gyp error, add the `.npmrc` back and log why. **Screenshot the result either way.**
+- **Result:** the failure was real from the start. Claude Code runs on our Windows PC, not in a sandbox, so the audit's "missing any VC++ toolset" error happened on our machine, and the consultant's sandbox theory was wrong. The consultant's own test, on a fresh clone of `1c94022` with Node 22, failed for a different reason (the header download was blocked), but it showed the mechanism: npm runs `node-gyp rebuild` for better-sqlite3 (it has a `binding.gyp` and no install script) even though the package ships prebuilt binaries in `prebuilds/` for win32, darwin and linux, and `--ignore-scripts` fixes it (the same clone then installed and `db:reset` worked). So the `.npmrc` (`ignore-scripts=true`) is now added. **Pablo's clean clone, with the `.npmrc` in place, is the final confirmation. Screenshot it.**
 - Commit: `6a7ffbd`.
 - **[MISSING EVIDENCE]** screenshots of the audit result table (especially row #1) and of the fix reply (diffs + rejected inserts).
 
@@ -216,7 +216,7 @@ Evidence files are in `AI/Prompts/`. Commits are on `main`.
 1. **⭐ Schema CHECKs looser than the validators** (decimals in whole-number fields, empty strings accepted). The AI introduced it in A2-1, its own 15-insert self-test missed it, and **our audit prompt** caught it. We fixed it and verified it with direct inserts. → **Use this as "the error we caught" in Conclusions.**
 2. **`GET /api/users` exposed every email:** a design gap the AI noticed but left as an open question. We made the decision.
 3. **It ignored the requested output format in A2-1** (wrote files instead of code blocks).
-4. **It proposed `.npmrc ignore-scripts=true`**, a broad workaround, on the strength of a failure that may have come from its sandbox. We interrupted, held it back, and asked for a real test on a second machine.
+4. **Not an error after all: `.npmrc ignore-scripts=true`.** It proposed it after a real install failure on our Windows PC (no C++ build tools). Because the consultant suspected the failure came from the AI's sandbox, we interrupted, held it back, and asked for a test on a second machine. Claude Code runs on our PC, so the failure was real, and the `.npmrc` is now added.
 5. **It advised "fixing" the prompt in the version we quote in the report.** Rejected: that would misrepresent what we sent.
 
 ### Design problems the AI flagged and we decided
@@ -230,10 +230,11 @@ Evidence files are in `AI/Prompts/`. Commits are on `main`.
 - `docs/` was cited in 3 prompts and didn't exist.
 - The B1 BUILD list was out of date (`findByEmail`, hashing already done).
 
-### The reviewer (consultant) was wrong twice
+### The reviewer (consultant) was wrong three times
 - It claimed Postman sign-up wasn't repeatable. The AI showed it already used a timestamp.
 - It wrote "one origin, so we don't need cookies". The builder corrected it to CORS.
-→ The lesson: **no AI is the final authority, not even the reviewer.** We checked both.
+- It suspected the install failure came from the AI's sandbox; Claude Code runs on our PC, so the failure was real (no C++ build tools).
+→ The lesson: **no AI is the final authority, not even the reviewer.** We checked all three.
 
 ### AI claims we checked and confirmed
 - The 72-character password rule exists (B0's claim, confirmed by the plan's file reference).
@@ -258,7 +259,7 @@ Evidence files are in `AI/Prompts/`. Commits are on `main`.
 | `password_hash` | NOT NULL (flagged it breaks `POST /api/users`) | **Kept NOT NULL** | A user who can't log in makes no sense; `POST` requires a password |
 | events ON DELETE | CASCADE (SET NULL also defensible) | **CASCADE** | A course's classes and exams mean nothing without the course |
 | Loose CHECKs fix | Tighten, edit 001/002 | **Accepted; edited in place** | Not deployed; SQLite can't alter a CHECK without rebuilding the table |
-| Clean-clone failure | `.npmrc ignore-scripts=true` | **Held back** | Too broad; the failure may be the sandbox; testing on a second machine |
+| Clean-clone failure | `.npmrc ignore-scripts=true` | **Added**, after confirming the failure was real on our Windows PC | npm compiles better-sqlite3 with node-gyp even though it ships prebuilt binaries, and our PC has no C++ build tools. We first held it back because of the consultant's (wrong) sandbox theory |
 | Settings selects with no column | Ask us | **Removed** | Otherwise a fake feature, or invented columns |
 | Tasks sort select | Ask us | **Served from `/api/options`** | A real feature; "every select" |
 
@@ -336,9 +337,9 @@ Format per entry: **Prompt** | **What came back** | **What was wrong and how we 
 **L5. Part A audit + fix**
 - Prompt: `Database/A-audit-1-prompt.txt`.
 - Came back: the PASS/FAIL table: #1 PARTIAL (loose CHECKs), #6 FAIL (clean-clone install).
-- Wrong / how found: the AI's A2 schema accepted 6.5 credits and empty emails (the audit's direct inserts); a clean clone failed `npm install` in the AI's environment; its `.npmrc` fix was too broad.
-- Changed: interrupted the half-applied fix; tightened the CHECKs (verified: inserts rejected); Node 22+ only after the lockfile evidence; `.npmrc` held back pending the second-machine test. Commit `6a7ffbd`.
-- Evidence: **[ADD]** audit table screenshot, fix reply screenshot, Pablo's clean-clone screenshot.
+- Wrong / how found: the AI's A2 schema accepted 6.5 credits and empty emails (the audit's direct inserts); a clean clone failed `npm install` on our Windows PC (`node-gyp`: "missing any VC++ toolset"). We held back the AI's `.npmrc` fix because the consultant suspected the AI's sandbox; Claude Code runs on our PC, so the failure was real. The consultant's own test failed for a different reason (header download blocked) but showed the mechanism: npm runs `node-gyp rebuild` even though better-sqlite3 ships `prebuilds/`, and `--ignore-scripts` fixes it.
+- Changed: interrupted the half-applied fix; tightened the CHECKs (verified: inserts rejected); Node 22+ only after the lockfile evidence; `.npmrc` held back, then added (`ignore-scripts=true`) once we confirmed the failure was real on our PC. Commits `6a7ffbd`, **[ADD]** (the `.npmrc` commit).
+- Evidence: **[ADD]** audit table screenshot, fix reply screenshot, the audit's install error ("missing any VC++ toolset"), the consultant's test showing the mechanism, Pablo's clean-clone screenshot with the `.npmrc` in place.
 
 **L6. B0 auth exploration**
 - Prompt: `Auth/B0-1-prompt.txt`.
@@ -402,7 +403,7 @@ Format per entry: **Prompt** | **What came back** | **What was wrong and how we 
 - [ ] SQLite viewer (tables + FKs) and the `grep '\${'` output.
 - [ ] B1 build reply (the diffs + the curl table) and the B1-3 reply.
 - [ ] **Our own** Postman Runner pass (16 requests), the team's verification.
-- [ ] Pablo's clean-clone result.
+- [ ] The audit's install error on our PC ("missing any VC++ toolset"), the consultant's test showing the mechanism (`node-gyp rebuild` despite `prebuilds/`, fixed by `--ignore-scripts`), and Pablo's clean-clone result **with the `.npmrc` in place** (the final confirmation).
 - [ ] A screenshot of the prompt-refiner run on the consultant prompt (the 2.4 → 9.3 scorecard), from the consultant conversation.
 - [ ] `AI/log.md` created from section 10.
 
@@ -505,7 +506,7 @@ After the draft: check every fact against this file, replace every placeholder, 
 
 - [ ] Read this file; ask Néstor about anything unclear.
 - [ ] Make **your own commits** for the checks below (the grader reads the history, and so far every Practice 2 commit is Néstor's).
-- [ ] Clean clone on your machine: Node 22+, `git clone` → `npm install` → `cp .env.example .env` → `npm run db:reset` → `npm start`. Screenshot it. Record whether the `.npmrc` is needed.
+- [ ] Clean clone on your machine, **with the `.npmrc` in place** (it's in the repo): Node 22+, `git clone` → `npm install` → `cp .env.example .env` → `npm run db:reset` → `npm start`. Screenshot it. This is the final confirmation that the `.npmrc` fix works.
 - [ ] Postman Runner, all 16 requests, after `db:reset`. Screenshot it.
 - [ ] Capture the missing evidence (section 11).
 - [ ] Create `AI/log.md` from section 10 and fix anything that's wrong.

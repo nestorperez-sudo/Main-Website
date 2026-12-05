@@ -6,7 +6,7 @@ Resources: **courses** (main), tasks, events, study-sessions, grades, users
 
 ## Run it
 
-Requires Node 22+ (needed by `better-sqlite3`; also gives `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package.
+Requires Node 22+ (needed by `better-sqlite3`; also gives `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package. The repo's `.npmrc` (`ignore-scripts=true`) makes npm use the prebuilt SQLite binaries that ship with `better-sqlite3`, so no C++ build tools are needed.
 
 ```
 npm install
