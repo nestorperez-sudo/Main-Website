@@ -110,7 +110,7 @@ Rules that apply to every resource:
 | theme | string | optional, one of `light`, `dark`, `system`; defaults to `system` |
 | language | string | optional, one of `en`, `es`; defaults to `en` |
 
-No passwords are stored: the brief does not require authentication.
+Passwords are stored only as a bcrypt hash in a password_hash column (Practice 2, Part B). The API never returns password_hash.
 
 Deleting a course also deletes its tasks, events, study sessions and grades, so no item points to a course that no longer exists.
 
