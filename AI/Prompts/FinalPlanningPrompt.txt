@@ -1,0 +1,45 @@
+/plan Act as a senior full-stack developer and teaching assistant for a university web programming course (Web Application Programming, G247, CUNEF). I'm part of a 2-person student team working in this repo, which is our "Study Flow" study-planner app.
+
+GOAL
+Produce a detailed implementation plan, with no code yet, that takes the repo from its current state to full compliance with Practice 2. We will carry out the plan later with you, step by step, in follow-up prompts.
+
+READ FIRST (do not skip)
+1. The Practice 2 brief: docs/Practice_2_Full_Stack_Application.pdf. It is the source of truth. Also read the Practice 1 brief for context: docs/Practice_1_Foundations_API-1.pdf.
+2. This repo on the `main` branch. In particular read README.md (resource tables), src/app.js, src/data/store.js, the controllers (including courseCheck.js), the validators, public/js/api.js, public/js/login.js, the public/*.html pages, and postman/studyflow.postman_collection.json.
+
+CURRENT STATE (verify it, correct me if I am wrong)
+- Practice 1 is complete: 6 resources (courses [main], tasks, events, study-sessions, grades, users), each with its own router, controller and validator. The data is in an in-memory store (src/data/store.js). The front end is vanilla HTML/JS in public/, served by express.static.
+- Not started: SQLite, migrations, seed, models; auth (login.js only redirects to the dashboard, and the users validator strips passwords); a React client; .env handling (.gitignore only has .claude and node_modules); the second AI report; auth requests in Postman; README updates.
+- Several <select> lists are still hard-coded in the HTML (semester, color, event type, reminder, settings selects). Practice 2 requires every list to come from the API.
+- Filter and /stats on courses currently run in JavaScript. They must move to SQL.
+- Deleting a course currently removes its tasks, sessions and grades in JavaScript (COURSE_CHILDREN in coursesController.js). Take this existing behaviour into account when choosing each ON DELETE.
+- The in-memory seed uses relative dates (day(offset)) so the dashboard always has upcoming items. A static seed.sql would lose this.
+
+DECISIONS ALREADY MADE (do not reopen them)
+- Stack: Node + Express + SQLite (better-sqlite3), React with Vite in client/. No MongoDB.
+- Auth: JWT in the Authorization header, bcrypt for password hashes, secret in .env.
+- Authorization: (1) only logged-in users can create, edit or delete (no or invalid token → 401); (2) a logged-in user may only edit or delete their own /api/users/:id (→ 403).
+- Keep the `tasks` resource: our teacher approved it.
+- Keep Practice 1 work and history. Build on `main`. Keep AI/ai-report.docx unchanged and add AI/ai-report-p2.docx.
+- We work on every part together, so do not split the work by person.
+- We save AI conversations as screenshots in AI/evidence/ (move the existing AI/Prompt images/ content there).
+
+CONSTRAINTS
+- Follow the brief's folder layout exactly: migrations/, seed.sql, src/db/, src/models/ (the only code that runs SQL), src/middleware/auth.js, src/routes/auth.js, src/controllers/authController.js, client/ with src/api.js as the only place that calls fetch, AuthContext, and package.json scripts db:migrate and db:reset.
+- Every SQL value uses a ? placeholder. One table per resource, with foreign keys, a reasoned ON DELETE for each (state the reason), and constraints that match the validators.
+- The existing users resource becomes the auth users table, created in its own numbered migration. Plan where password_hash lives, how sign-up relates to POST /api/users, and make sure password_hash is never returned in any response.
+- Secrets: .env, *.db and *.db-journal are gitignored; .env.example is committed with fake values.
+- Remove public/ and express.static only after the React app reaches parity.
+- Every student must be able to explain every line at the defence, so prefer simple, readable code over clever code.
+- Do not invent columns, endpoints or features the brief does not ask for. Only exception: the minimum needed so every <select> is filled from the API. Propose the smallest option and flag it for our decision.
+- Part C must include the hook Part D requires: one hook beyond useState/useEffect/useContext (e.g. useReducer for the forms or a custom useFetch). Say where it goes and what it improves.
+- For Part A, list the inputs we must paste into our schema prompt (resource tables, validator rules, relationships, endpoint matrix), but do NOT write that prompt: we design it ourselves.
+- Part D also needs an AI conversation that explores the auth options (JWT vs session, where to keep the token, hashing, 401 vs 403). Include it as a step even though we have already chosen JWT.
+
+OUTPUT FORMAT
+Step 1: Give a short gap analysis (a table with columns: brief requirement | current state | work needed).
+Step 2: Give the plan, grouped into Part A (database), Part B (auth), Part C (React), Part D (AI report), plus cross-cutting work (README, Postman, .gitignore/.env). For each step give: files to create or change, what to do in 1-2 lines, and how we verify it (e.g. npm run db:reset, a Postman request, a browser check). Order the steps so each one is testable before the next one starts.
+Step 3: Add an AI-usage log template for Part D. For each prompt we send during implementation it should record the prompt sent, what came back, what we found wrong and how, and what we changed. Also list which screenshots to save in AI/evidence/ for each part.
+Step 4: List any risks or ambiguities in the brief, and any questions you need answered before we start coding.
+
+Do not write any code or change any files. Present the plan and wait for my OK before we begin Part A.

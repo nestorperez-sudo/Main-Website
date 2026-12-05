@@ -1,2 +1,14 @@
 .claude
 node_modules
+
+# Secrets: real values live only in .env (copy .env.example to create it)
+.env
+
+# SQLite database files (rebuilt with npm run db:reset)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Vite build output
+client/dist
