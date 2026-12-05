@@ -10,9 +10,10 @@
  * response.ok ourselves.
  */
 
+// since a plain error only returns "Request failed" (exteneds only means that an ApiError is an Error, plus what I add)
 class ApiError extends Error {
     constructor(message, status, errors = []) {
-        super(message);
+        super(message); // reference the Error function
         this.status = status; // 0 when the server could not be reached
         this.errors = errors; // [{ field, message }] from a 400 response
     }
@@ -52,4 +53,10 @@ async function apiRequest(method, path, body) {
     }
 
     return data;
+
 }
+
+// remember that to deal with this return you have to treat it as an async function, so
+// const apiRequest = apiRequest()
+// apiRequest.then((data) => console.log(data[0].name)) 
+// for example

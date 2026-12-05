@@ -1,0 +1,39 @@
+/plan Act as a senior full-stack developer and teaching assistant for a university web programming course (Web Application Programming, G247, CUNEF). I'm a 2-person student team working in this repo, which is our "Study Flow" study-planner app. We must deliver Practice 2 by this Sunday (2026-12-06), so we have about 4 working days.
+
+GOAL
+Produce a detailed implementation plan, with no code yet, that takes the repo from its current state to full compliance with Practice 2. The plan will be executed later with you, step by step, in follow-up prompts.
+
+READ FIRST (do not skip)
+1. The Practice 2 brief: [path to Practice_2_Full_Stack_Application.pdf]. It is the source of truth. Also read the Practice 1 brief for context: [path to Practice_1_Foundations_API-1.pdf].
+2. This repo on the `main` branch. Ignore the old `practice2` branch (it is being deleted). In particular read README.md (resource tables), src/app.js, src/data/store.js, the controllers, the validators, public/js/api.js, public/js/login.js, the public/*.html pages, and postman/studyflow.postman_collection.json.
+
+CURRENT STATE (verify it, correct me if I am wrong)
+- Practice 1 is complete: 6 resources (courses [main], tasks, events, study-sessions, grades, users), each with its own router, controller and validator. The data is in an in-memory store (src/data/store.js). The front end is vanilla HTML/JS in public/, served by express.static.
+- Not started: SQLite, migrations, seed, models; auth (login.js only redirects to the dashboard, and the users validator strips passwords); a React client; .env handling (.gitignore only has .claude and node_modules); the second AI report; auth requests in Postman; README updates.
+- Several <select> lists are still hard-coded in the HTML (semester, color, event type, reminder, settings selects). Practice 2 requires every list to come from the API.
+- Filter and /stats on courses currently run in JavaScript. They must move to SQL.
+
+DECISIONS ALREADY MADE (do not reopen them)
+- Stack: Node + Express + SQLite (better-sqlite3), React with Vite in client/. No MongoDB.
+- Auth: JWT in the Authorization header, bcrypt for password hashes, secret in .env. One authorization rule: only logged-in users can create, edit or delete. No credentials gives 401; not allowed gives 403.
+- Keep the `tasks` resource: our teacher approved it.
+- Keep Practice 1 work and history. Build on `main`. Keep AI/ai-report.docx unchanged and add AI/ai-report-p2.docx.
+- We work on every part together, so do not split the work by person.
+- We save AI conversations as screenshots in the repo (use AI/evidence/ for the Part D evidence).
+
+CONSTRAINTS
+- Follow the brief's folder layout exactly: migrations/, seed.sql, src/db/, src/models/ (the only code that runs SQL), src/middleware/auth.js, src/routes/auth.js, src/controllers/authController.js, client/ with src/api.js as the only place that calls fetch, AuthContext, and package.json scripts db:migrate and db:reset.
+- Every SQL value uses a ? placeholder. One table per resource, with foreign keys, a reasoned ON DELETE for each (state the reason), and constraints that match the validators.
+- Secrets: .env, *.db and *.db-journal are gitignored; .env.example is committed with fake values.
+- Remove public/ and express.static only after the React app reaches parity.
+- Every student must be able to explain every line at the defence, so prefer simple, readable code over clever code.
+- Do not invent columns, endpoints or features the brief does not ask for.
+
+OUTPUT FORMAT
+Step 1: Give a short gap analysis (a table with columns: brief requirement | current state | work needed).
+Step 2: Give the plan, grouped into Part A (database), Part B (auth), Part C (React), Part D (AI report), plus cross-cutting work (README, Postman, .gitignore/.env). For each step give: files to create or change, what to do in 1-2 lines, and how we verify it (e.g. npm run db:reset, a Postman request, a browser check).
+Step 3: Give a day-by-day schedule from today to Sunday, with checkpoints and what to cut first if we run behind. Put the work in an order where each step is testable before the next one starts.
+Step 4: Add an AI-usage log template for Part D. For each prompt we send during implementation it should record the prompt sent, what came back, what we found wrong and how, and what we changed. Also list which screenshots to save in AI/evidence/ at each part.
+Step 5: List any risks or ambiguities in the brief, and any questions you need answered before we start coding.
+
+Do not write any code or change any files. Present the plan and wait for my OK before we begin Part A.

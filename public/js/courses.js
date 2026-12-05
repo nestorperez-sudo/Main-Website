@@ -38,6 +38,7 @@ let lastFocused = null;   // element to focus again when a dialog closes
 
 /* ---------- Loading data ---------- */
 
+// gets the part of the URL after ?
 function buildCoursesQuery() {
     const params = new URLSearchParams();
     const search = searchInput.value.trim();

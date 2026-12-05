@@ -20,6 +20,7 @@ app.use(express.json());
 //    Mounted before the API routers; the pages and /api never share a path.
 app.use(express.static(path.join(__dirname, "..", "public")));
 
+
 // 4. API routers, one per resource, all under /api/<resource>.
 app.use("/api/courses", coursesRouter);
 app.use("/api/tasks", tasksRouter);
