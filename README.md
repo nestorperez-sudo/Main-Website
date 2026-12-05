@@ -30,6 +30,18 @@ Data lives in a SQLite file (`DATABASE_FILE` in `.env`, by default `app.db`) and
 | Alex Lopez | alex@example.com | demo1234 |
 | Sam Rivera | sam@example.com | demo1234 |
 
+## Authentication
+
+**Approach: a JWT sent in the `Authorization: Bearer <token>` header.** We compared it with a server-side session cookie. Sessions give a real logout, but need `express-session` and a store, and the default in-memory store logs everyone out on every server restart. A JWT keeps the server stateless, is tested in Postman with one header, and with Vite's `/api` proxy the browser sees one origin, so we don't need cookies.
+
+- `POST /api/auth/signup` and `POST /api/auth/login` return `{ token, user }`. The token is signed with `JWT_SECRET` from `.env` and lasts 24 hours.
+- Passwords are stored only as bcrypt hashes (`bcryptjs`, a pure-JavaScript implementation of bcrypt, cost 10) and never returned. Length is 8–72 **bytes**, bcrypt's limit.
+- **401**: no token, a bad token or an expired token, or a wrong email or password (one message for both, so nobody can test which emails exist).
+- **403**: logged in but not allowed. A user can only edit or delete their own account.
+- The React app keeps the token in `localStorage` so it survives a refresh. The risk is that an XSS bug could steal it; React escapes everything it renders, we never use `dangerouslySetInnerHTML`, and the token expires after 24 hours. Changing `JWT_SECRET` invalidates every token at once.
+
+Replace `JWT_SECRET=change-me` with a long random value in your `.env`: anyone who knows the secret can create valid tokens.
+
 ## Resources
 
 Rules that apply to every resource:
@@ -120,7 +132,7 @@ Rules that apply to every resource:
 | dailyGoal | number | optional, integer from 1 to 12 (hours); defaults to `2` |
 | theme | string | optional, one of `light`, `dark`, `system`; defaults to `system` |
 | language | string | optional, one of `en`, `es`; defaults to `en` |
-| password | string | write-only: required on `POST`, 8–72 characters, not trimmed; ignored on `PUT` |
+| password | string | write-only: required on `POST`, 8–72 **bytes** (an accented letter counts as 2, an emoji as 4), not trimmed; ignored on `PUT` |
 
 Passwords are stored only as a bcrypt hash in a password_hash column (Practice 2, Part B). The API never returns password_hash.
 
@@ -130,40 +142,45 @@ Deleting a course also deletes its tasks, events, study sessions and grades (`ON
 
 | Method | Path | Query params | Success | Errors |
 | --- | --- | --- | --- | --- |
+| POST | /api/auth/signup | | 201 + Location | 400 |
+| POST | /api/auth/login | | 200 | 400, 401 |
 | GET | /api/courses | search, semester, archived | 200 | 400 |
 | GET | /api/courses/stats | | 200 | |
 | GET | /api/courses/:id | | 200 | 404 |
-| POST | /api/courses | | 201 + Location | 400 |
-| PUT | /api/courses/:id | | 200 | 400, 404 |
-| DELETE | /api/courses/:id | | 204 | 404 |
+| POST | /api/courses | | 201 + Location | 400, 401 |
+| PUT | /api/courses/:id | | 200 | 400, 401, 404 |
+| DELETE | /api/courses/:id | | 204 | 401, 404 |
 | GET | /api/tasks | | 200 | |
 | GET | /api/tasks/:id | | 200 | 404 |
-| POST | /api/tasks | | 201 + Location | 400 |
-| PUT | /api/tasks/:id | | 200 | 400, 404 |
-| DELETE | /api/tasks/:id | | 204 | 404 |
+| POST | /api/tasks | | 201 + Location | 400, 401 |
+| PUT | /api/tasks/:id | | 200 | 400, 401, 404 |
+| DELETE | /api/tasks/:id | | 204 | 401, 404 |
 | GET | /api/events | | 200 | |
 | GET | /api/events/:id | | 200 | 404 |
-| POST | /api/events | | 201 + Location | 400 |
-| PUT | /api/events/:id | | 200 | 400, 404 |
-| DELETE | /api/events/:id | | 204 | 404 |
+| POST | /api/events | | 201 + Location | 400, 401 |
+| PUT | /api/events/:id | | 200 | 400, 401, 404 |
+| DELETE | /api/events/:id | | 204 | 401, 404 |
 | GET | /api/study-sessions | | 200 | |
 | GET | /api/study-sessions/:id | | 200 | 404 |
-| POST | /api/study-sessions | | 201 + Location | 400 |
-| PUT | /api/study-sessions/:id | | 200 | 400, 404 |
-| DELETE | /api/study-sessions/:id | | 204 | 404 |
+| POST | /api/study-sessions | | 201 + Location | 400, 401 |
+| PUT | /api/study-sessions/:id | | 200 | 400, 401, 404 |
+| DELETE | /api/study-sessions/:id | | 204 | 401, 404 |
 | GET | /api/grades | | 200 | |
 | GET | /api/grades/:id | | 200 | 404 |
-| POST | /api/grades | | 201 + Location | 400 |
-| PUT | /api/grades/:id | | 200 | 400, 404 |
-| DELETE | /api/grades/:id | | 204 | 404 |
-| GET | /api/users | | 200 | |
-| GET | /api/users/:id | | 200 | 404 |
-| POST | /api/users | | 201 + Location | 400 |
-| PUT | /api/users/:id | | 200 | 400, 404 |
-| DELETE | /api/users/:id | | 204 | 404 |
+| POST | /api/grades | | 201 + Location | 400, 401 |
+| PUT | /api/grades/:id | | 200 | 400, 401, 404 |
+| DELETE | /api/grades/:id | | 204 | 401, 404 |
+| GET | /api/users | | 200 | 401 |
+| GET | /api/users/:id | | 200 | 401, 404 |
+| POST | /api/users | | 201 + Location | 400, 401 |
+| PUT | /api/users/:id | | 200 | 400, 401, 403, 404 |
+| DELETE | /api/users/:id | | 204 | 401, 403, 404 |
 
 Common behaviour:
 
+- Every `GET` is public except `GET /api/users` and `GET /api/users/:id`, which show emails. Those two, and every `POST`, `PUT` and `DELETE` on the six resources, need the header `Authorization: Bearer <token>` (the token comes from `/api/auth/signup` or `/api/auth/login` and lasts 24 hours). No token, or an invalid or expired one, returns `401 { "error": "…" }`.
+- `PUT` and `DELETE /api/users/:id` only work on your own account (the id in the token). Any other id returns `403 { "error": "Forbidden" }`, checked before the user is looked up.
+- `POST /api/auth/login` returns the same `401 { "error": "Invalid email or password." }` for an unknown email and a wrong password.
 - `GET /api/courses` filters combine. `search` is a case-insensitive match on `name` or `code`. `semester` must be one of the closed-set values and `archived` must be `true` or `false`; any other value returns `400`.
 - `GET /api/courses` filtering and `GET /api/courses/stats` run in SQL (`WHERE … LIKE ?`, `COUNT`, `SUM`, `AVG`, `GROUP BY`).
 - `GET /api/courses/stats` is computed on every request, never stored.
@@ -803,26 +820,32 @@ Response:
 
 ## Postman
 
-`postman/studyflow.postman_collection.json` (Collection v2.1) covers the full CRUD of the main resource, `courses`.
+`postman/studyflow.postman_collection.json` (Collection v2.1) covers sign-up and login, the full CRUD of the main resource, `courses`, and the two authorization rules (401 and 403).
 
 1. Run `npm run db:reset` (with the server stopped), then `npm start`. Data now survives restarts, so reset before each run to start from the seed data.
 2. In Postman: **Import** → choose `postman/studyflow.postman_collection.json`.
-3. Open the collection → **Run** (Collection Runner) → **Run Study Flow API**. The requests must run in this order:
+3. Open the collection → **Run** (Collection Runner) → **Run Study Flow API**. The requests must run in this order: **Log in (2) must run before any protected request**, because it saves the token they use.
 
-| # | Request | Expected |
-| --- | --- | --- |
-| 1 | `POST {{baseUrl}}/courses` | `201` + `Location`; saves the new id in `{{courseId}}` |
-| 2 | `GET {{baseUrl}}/courses` | `200`, includes the new course |
-| 3 | `GET {{baseUrl}}/courses/{{courseId}}` | `200` |
-| 4 | `PUT {{baseUrl}}/courses/{{courseId}}` | `200`, every field replaced |
-| 5 | `DELETE {{baseUrl}}/courses/{{courseId}}` | `204` |
-| 6 | `GET {{baseUrl}}/courses/{{courseId}}` | `404` (it was deleted) |
-| 7 | `POST {{baseUrl}}/courses` with invalid data | `400` with the full `errors` array |
-| 8 | `GET {{baseUrl}}/courses?search=CALC&semester=fall-2026&archived=false` | `200`, filtered |
-| 9 | `GET {{baseUrl}}/courses?semester=winter&archived=maybe` | `400` |
-| 10 | `GET {{baseUrl}}/courses/stats` | `200` |
+| # | Request | Auth | Expected |
+| --- | --- | --- | --- |
+| 1 | `POST {{baseUrl}}/auth/signup` (new email each run) | No Auth | `201`, `{ token, user }` without any password |
+| 2 | `POST {{baseUrl}}/auth/login` as `alex@example.com` | No Auth | `200`; saves `{{token}}` and `{{userId}}` |
+| 3 | `POST {{baseUrl}}/courses` | Bearer | `201` + `Location`; saves the new id in `{{courseId}}` |
+| 4 | `GET {{baseUrl}}/courses` | Bearer | `200`, includes the new course |
+| 5 | `GET {{baseUrl}}/courses/{{courseId}}` | Bearer | `200` |
+| 6 | `PUT {{baseUrl}}/courses/{{courseId}}` | Bearer | `200`, every field replaced |
+| 7 | `DELETE {{baseUrl}}/courses/{{courseId}}` | Bearer | `204` |
+| 8 | `GET {{baseUrl}}/courses/{{courseId}}` | Bearer | `404` (it was deleted) |
+| 9 | `POST {{baseUrl}}/courses` with invalid data | Bearer | `400` with the full `errors` array |
+| 10 | `GET {{baseUrl}}/courses?search=CALC&semester=fall-2026&archived=false` | Bearer | `200`, filtered |
+| 11 | `GET {{baseUrl}}/courses?semester=winter&archived=maybe` | Bearer | `400` |
+| 12 | `GET {{baseUrl}}/courses/stats` | Bearer | `200` |
+| 13 | `POST {{baseUrl}}/courses` | **No Auth** | `401` (no token) |
+| 14 | `PUT {{baseUrl}}/users/2` (Alex editing Sam) | Bearer | `403 { "error": "Forbidden" }` |
+| 15 | `PUT {{baseUrl}}/users/{{userId}}` (Alex editing Alex) | Bearer | `200` |
+| 16 | `GET {{baseUrl}}/users` | **No Auth** | `401` (the user list shows emails) |
 
-The collection variable `baseUrl` is `http://localhost:3000/api`. Each request has tests that check its status code and body, so the runner shows a pass or fail for every step.
+The collection sets **Authorization → Bearer Token → `{{token}}`** once, at collection level, and every request inherits it. Requests 1, 2, 13 and 16 are set to **No Auth**, which overrides it (13 and 16 show what happens without a token). The course GETs are public, so sending the token there changes nothing; the user GETs need it. The collection variable `baseUrl` is `http://localhost:3000/api`. Each request has tests that check its status code and body, so the runner shows a pass or fail for every step.
 
 ## Front end
 
@@ -855,7 +878,10 @@ Without login, the app treats the first user as "you" (dashboard greeting, weekl
 - **`ON DELETE` for each foreign key.** `tasks`, `study_sessions` and `grades` require a course, so they use `CASCADE`: they cannot exist without it, and `/stats` must not count grades of a deleted course. `events.course_id` is optional; it also uses `CASCADE` because an event linked to a course (its lectures, its exam) means nothing once the course is gone, while events with no course are not affected.
 - **Seed dates are relative.** `seed.sql` uses `date('now', 'localtime', '+3 days')` instead of fixed dates, so the demo data always has items today and in the coming days, whenever `db:reset` runs.
 - **`PUT` replaces the whole item.** It runs the same validator as `POST`, so optional fields that are left out go back to their defaults.
+- **Every select gets its options from the API.** `GET /api/options` returns each list the client shows in a select, built from the same constants the validators use, so a select can never offer a value the server rejects. The tasks sort options come from there too, like every other list, so the client hard-codes none.
+- **Settings has no week-start, time-format or time-zone selects.** No column stores them, so they never saved anything. We removed them rather than show controls that do nothing.
 
 ## AI
 
-See AI/ai-report.docx.
+- Practice 1: `AI/ai-report.docx`
+- Practice 2: `AI/ai-report-p2.docx`. The prompts, AI replies and our iteration log are in `AI/`.

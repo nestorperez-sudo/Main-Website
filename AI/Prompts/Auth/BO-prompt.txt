@@ -1,0 +1,71 @@
+Act as a senior web security engineer explaining options to students. We are a 2-person team building Study Flow, a study planner: an Express 5 API on SQLite (better-sqlite3) with a React (Vite) front end that calls the API through Vite's /api proxy, so the browser sees one origin. We are new to authentication and must add sign-up, login, and at least one authorization rule. Our only rules so far: anyone can read; only logged-in users can create, edit or delete; a user can only edit or delete their own account.
+
+Compare the options for our case, not in general:
+1. JWT in the Authorization header vs a session cookie.
+2. Where the browser keeps the token (memory, localStorage, httpOnly cookie) and the XSS/CSRF risk of each.
+3. Password hashing: why hash and not encrypt, bcrypt vs bcryptjs (we had native build problems with better-sqlite3 on Windows), and a sensible cost factor.
+4. 401 vs 403: give one example of each from our rules above.
+5. How long a token should last for a student project, and what happens when it expires.
+
+No code. For each point: the options, one trade-off line each, and your recommendation for our case. End with what you would choose overall and the one risk we should mention in our report.
+
+RESONSE: 
+I read your Practice 2 brief and your current repo, so this is based on what you already have: `bcryptjs` 3 at cost 10, `JWT_SECRET` in `.env.example`, a `users` table with `password_hash`, and no owner column on any other table.
+
+## 1. JWT in the Authorization header vs a session cookie
+
+| Option | Trade-off |
+|---|---|
+| **JWT in `Authorization: Bearer …`** | Easy to build: the server keeps no session state, Postman tests it with one header, and the brief's own example uses it. But logout only deletes the token in the browser. The token itself stays valid until it expires. |
+| **Session cookie (server-side session)** | Logout is real (the server deletes the session) and the browser sends the cookie for you. But you need `express-session` plus a store. The default in-memory store wipes all sessions on every restart, and `npm run dev` uses `--watch`, so every file save would log you both out. |
+| JWT inside an httpOnly cookie (hybrid) | JavaScript can't read the token, but you get the cookie's CSRF concerns back and two ideas to explain at the defence instead of one. |
+
+**Recommendation:** JWT in the Authorization header. Your `.env.example` already expects it, your one-origin proxy setup doesn't need cookies, and it's the easiest one to explain line by line at the defence.
+
+## 2. Where the browser keeps the token
+
+| Storage | XSS risk | CSRF risk | Trade-off |
+|---|---|---|---|
+| **Memory** (React state / AuthContext) | Low: an attacker's script can still send requests while the page is open, but the token is hard to steal | None: the browser never sends it automatically | Lost on every refresh, so users log in again each time |
+| **localStorage** | High: any injected script can read the token and send it off-site | None: only `api.js` attaches it | Survives refresh; the trade-off is that XSS turns straight into account takeover |
+| **httpOnly cookie** | Low: scripts can't read it (though they can still make requests during the attack) | Exists, because the browser sends it automatically. With one origin, `SameSite=Lax` or `Strict` mostly closes it | Most robust, but it's the cookie design, not the header design |
+
+**Recommendation:** localStorage, read once by AuthContext when the app loads. Your XSS risk is lower than average because React escapes everything it renders. Two rules keep it that way: never use `dangerouslySetInnerHTML`, and never put user input into an `href`. This is the trade-off to state honestly in the report (see the end).
+
+## 3. Password hashing
+
+**Why hash and not encrypt:** encryption can be reversed with a key. That key would live in `.env` on the same machine as `app.db`, so anyone who steals one probably steals both, and then every password is exposed. A hash can't be reversed. At login you hash the attempt and compare. bcrypt is also deliberately slow and adds a random salt to each password, so two users with `demo1234` get different hashes and precomputed lookup tables are useless. A fast hash like SHA-256 is the wrong tool: a GPU can test billions of guesses per second against it.
+
+| Library | Trade-off |
+|---|---|
+| **bcrypt** (native C++) | Faster, and version 6 ships pre-built binaries for Windows x64 and arm64. But if your Node version has no prebuilt binary, it falls back to compiling from source, which is the same pain you had with better-sqlite3. |
+| **bcryptjs** (pure JavaScript) | Nothing to compile, and it produces the same `$2a$`/`$2b$` hash format. It's slower, but at cost 10–12 that's still a fraction of a second. |
+
+**Recommendation:** keep bcryptjs. The brief says "bcrypt", which is the algorithm, so add one line to the README saying bcryptjs is a pure-JS implementation of it. On cost: 10 is the accepted minimum, and each +1 doubles the time. Time a login on your slower laptop. If it stays under about 250 ms at 12, use 12. Otherwise 10 is fine. Each hash stores its own cost, so your cost-10 seed hashes keep working either way.
+
+**One thing to check:** your validator limits passwords to 72 *characters*, but bcrypt's limit is 72 *bytes*. An "ñ" or "é" takes 2 bytes, so a long password with accents gets silently cut off. Count bytes, not characters.
+
+## 4. 401 vs 403
+
+- **401 (the server doesn't know who you are):** no token, a broken token, or an expired token. *Example:* someone not logged in sends `POST /api/tasks` → 401. A wrong password at login is also a 401, with one generic message ("invalid email or password") so attackers can't tell which emails exist.
+- **403 (known user, not allowed):** *Example:* user 1 is logged in and sends `PUT /api/users/2` or `DELETE /api/users/2` → 403. The id you compare against comes from the token, never from the body or the URL.
+
+**Watch for this:** sign-up must stay public. Your `POST /api/users` already creates accounts, so it has to be the one exception to "only logged-in users can create". Otherwise nobody can ever create the first account. Hiding buttons in React is only for convenience. The server check is what actually protects the data.
+
+## 5. How long the token lasts
+
+| Option | Trade-off |
+|---|---|
+| 15 minutes + refresh token | The professional standard, but it's a second token flow you don't need for a student project |
+| 7–30 days | Convenient, but a stolen token works for weeks |
+| **About 1 day** | Covers a full study session and your demo; anything stolen is useless by tomorrow |
+
+**Recommendation:** 24 hours. When it expires, the server sees the expired token and returns 401, just like a bad token. `api.js` treats every 401 the same way: clear localStorage, set the AuthContext user to null, and send the user to login with a "session expired" message. On app load, don't trust a stored token blindly: call an endpoint like `/api/auth/me` once, so a dead token logs you out straight away instead of on your first click.
+
+## Overall choice
+
+A JWT signed with `JWT_SECRET` from `.env`, sent in the Authorization header, stored in localStorage, valid for 24 hours. Passwords hashed with bcryptjs at cost 10–12 and a byte-length check. A strict contract: 401 for no or bad credentials, 403 for "not your account", with the user id always taken from the token. With Sunday's deadline, this design has the fewest new parts.
+
+**The risk to mention in your report:** keeping the JWT in localStorage means any XSS bug lets an attacker steal the token. Because JWTs are stateless, you can't revoke it before it expires. Logout only clears the browser. Your mitigations: React's escaping, no `dangerouslySetInnerHTML`, the 24-hour expiry, and changing `JWT_SECRET` as an emergency switch that invalidates every token at once.
+
+For Part D, screenshot or link this conversation as evidence. Then write down what you actually decided, for example whether you kept cost 10 or measured and moved to 12. The brief marks down reports that accept every AI answer unchanged.

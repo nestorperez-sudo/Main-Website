@@ -1,8 +1,8 @@
 /*
  * Users model: the only code that runs SQL on the users table.
  *
- * password_hash is NOT in COLUMNS, so no method here can ever return it.
- * Login (Part B) will add its own query that reads it.
+ * password_hash is NOT in COLUMNS, so these methods never return it.
+ * The ONE exception is findByEmailWithHash, used only by login to compare passwords.
  */
 function createUsersModel(db) {
     const COLUMNS = `id, name, email, university, degree, weekly_goal AS weeklyGoal,
@@ -12,6 +12,9 @@ function createUsersModel(db) {
     const findByIdStatement = db.prepare(`SELECT ${COLUMNS} FROM users WHERE id = ?`);
     // The email column is COLLATE NOCASE, so this match ignores upper/lower case.
     const findByEmailStatement = db.prepare(`SELECT ${COLUMNS} FROM users WHERE email = ?`);
+    const findByEmailWithHashStatement = db.prepare(
+        `SELECT ${COLUMNS}, password_hash AS passwordHash FROM users WHERE email = ?`
+    );
     const insertStatement = db.prepare(`
         INSERT INTO users (name, email, university, degree, weekly_goal, daily_goal, theme, language, password_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -41,6 +44,12 @@ function createUsersModel(db) {
         return findByEmailStatement.get(email) ?? null;
     }
 
+    // ONLY for login: the same user plus passwordHash, so bcrypt can compare it.
+    // The login controller removes passwordHash before sending anything back.
+    function findByEmailWithHash(email) {
+        return findByEmailWithHashStatement.get(email) ?? null;
+    }
+
     // passwordHash is the bcrypt hash made by the controller (Part B), never the password.
     function insert(user, passwordHash) {
         const result = insertStatement.run(...toValues(user), passwordHash);
@@ -56,7 +65,7 @@ function createUsersModel(db) {
         return removeStatement.run(id).changes > 0;
     }
 
-    return { findAll, findById, findByEmail, insert, replace, remove };
+    return { findAll, findById, findByEmail, findByEmailWithHash, insert, replace, remove };
 }
 
 module.exports = createUsersModel;

@@ -8,9 +8,10 @@ const LANGUAGES = ["en", "es"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /*
- * Password rule, used only when an account is created.
- * Not trimmed: spaces are part of a password. At most 72 characters
- * because bcrypt ignores anything after its first 72 bytes.
+ * Password rule, used only when an account is created (POST /api/users, sign-up).
+ * Not trimmed: spaces are part of a password.
+ * Measured in BYTES, not characters, because bcrypt ignores everything after
+ * its first 72 bytes: "é" is 1 character but 2 bytes, an emoji is 4 bytes.
  */
 function password(input) {
     if (input === undefined || input === null || input === "") {
@@ -19,11 +20,12 @@ function password(input) {
     if (typeof input !== "string") {
         return { error: "Must be text." };
     }
-    if (input.length < 8) {
-        return { error: "Must be at least 8 characters." };
+    const bytes = Buffer.byteLength(input, "utf8");
+    if (bytes < 8) {
+        return { error: "Must be at least 8 bytes long (8 plain letters or digits)." };
     }
-    if (input.length > 72) {
-        return { error: "Must be at most 72 characters." };
+    if (bytes > 72) {
+        return { error: "Must be at most 72 bytes long (accented letters count as 2, emoji as 4)." };
     }
     return { value: input };
 }
@@ -62,4 +64,19 @@ function validateUser(body, { requirePassword = false } = {}) {
     return collect(checks);
 }
 
-module.exports = { validateUser, THEMES, LANGUAGES };
+/*
+ * Validates the body of POST /api/auth/login: both fields must be present.
+ * No length or format rules here: a wrong password simply fails the bcrypt
+ * comparison (401), and the email is only used to look the user up.
+ */
+function validateLogin(body) {
+    const input = asObject(body);
+    const passwordGiven = typeof input.password === "string" && input.password !== "";
+
+    return collect({
+        email: text(input.email, { required: true, max: 100 }),
+        password: passwordGiven ? { value: input.password } : { error: "This field is required." }
+    });
+}
+
+module.exports = { validateUser, validateLogin, THEMES, LANGUAGES };

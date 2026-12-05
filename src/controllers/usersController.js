@@ -5,15 +5,21 @@ const { checkEmailFree } = require("./emailCheck");
 
 const parseId = (req) => Number(req.params.id); // "abc" -> NaN -> matches nothing -> 404
 
+// Rule 2: you may only change or delete YOUR OWN account.
+// Both sides are numbers: parseId turns the URL text "2" into 2, and the
+// token stores the id as a number. (Comparing "2" with 2 using !== would
+// always be "different", so every user would get 403, even on their own account.)
+const isOwnAccount = (req, id) => id === req.user.id;
+
 // Cost factor for bcrypt: each +1 doubles the work. 10 takes well under a second.
 const BCRYPT_ROUNDS = 10;
 
-// GET /api/users   (never includes password_hash: the model does not select it)
+// GET /api/users   (needs a token; never includes password_hash: the model does not select it)
 function list(req, res) {
     res.json(usersModel.findAll());
 }
 
-// GET /api/users/:id
+// GET /api/users/:id   (needs a token)
 function getOne(req, res) {
     const user = usersModel.findById(parseId(req));
     if (!user) {
@@ -38,9 +44,13 @@ async function create(req, res) {
     res.status(201).location(`/api/users/${user.id}`).json(user);
 }
 
-// PUT /api/users/:id   (replaces the profile; never changes the password)
+// PUT /api/users/:id   (only your own account; replaces the profile; never changes the password)
 function replace(req, res) {
     const id = parseId(req);
+    // Checked before looking the user up, so other users' ids cannot be probed (403, never 404).
+    if (!isOwnAccount(req, id)) {
+        return res.status(403).json({ error: "Forbidden" });
+    }
     if (!usersModel.findById(id)) {
         return res.status(404).json({ error: "Not found" });
     }
@@ -54,9 +64,13 @@ function replace(req, res) {
     res.json(usersModel.replace(id, value));
 }
 
-// DELETE /api/users/:id   (used by Delete account in settings)
+// DELETE /api/users/:id   (only your own account; used by Delete account in settings)
 function remove(req, res) {
-    if (!usersModel.remove(parseId(req))) {
+    const id = parseId(req);
+    if (!isOwnAccount(req, id)) {
+        return res.status(403).json({ error: "Forbidden" });
+    }
+    if (!usersModel.remove(id)) {
         return res.status(404).json({ error: "Not found" });
     }
     res.status(204).end();

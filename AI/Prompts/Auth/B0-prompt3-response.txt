@@ -1,0 +1,18 @@
+OK. Decisions:
+1. Keep findByEmail as it is and add findByEmailWithHash for login only.
+4. Yes: update the README endpoints table (the /api/auth endpoints, 401 and 403 on the protected routes) and the Postman steps. Add an "Authentication" heading with "[team to write]" under it; we write the justification ourselves.
+Also:
+- In Postman, the 401 example must use "No Auth" so it overrides the collection-level token, and Log in must run before any protected request in the Runner order.
+- Make sure the 403 check compares numbers (the id from the URL is a string); the "edit yourself 200" test must prove it.
+Build it in the format of my prompt.
+
+
+NEXT RESPONSE
+Review of Part B: accepted, with two changes.
+1. Postman request 1 (Sign up): use "{{$timestamp}}@example.com" as the email so the Runner can be repeated without a reset.
+2. Q8: protect GET /api/users and GET /api/users/:id with requireAuth, because they expose emails. Every other GET stays public. Update the README endpoints table and add one Postman request without a token that expects 401.
+Answers for Part C: Q3 every select comes from the API, including the closed sets; Q6 react-router-dom is fine; Q9 localStorage, as decided in B0.
+Give the diffs and re-run curl tests 1 and 5–9 plus GET /users without a token.
+
+FINAL RESPONSE
+Q3: remove the Settings selects week-start, time-format and time-zone (no column behind them, they save nothing). Serve the tasks sort options from /api/options like the other lists. Note both in the README design decisions.

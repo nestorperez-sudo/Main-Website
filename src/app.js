@@ -7,6 +7,7 @@ const eventsRouter = require("./routes/events");
 const studySessionsRouter = require("./routes/studySessions");
 const gradesRouter = require("./routes/grades");
 const usersRouter = require("./routes/users");
+const authRouter = require("./routes/auth");
 
 const app = express();
 
@@ -22,6 +23,10 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 
 // 4. API routers, one per resource, all under /api/<resource>.
+//    Every POST, PUT and DELETE needs a token (requireAuth in each router),
+//    and so do the two GETs on /api/users (they show emails);
+//    /api/auth (signup, login) is public.
+app.use("/api/auth", authRouter);
 app.use("/api/courses", coursesRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api/events", eventsRouter);
