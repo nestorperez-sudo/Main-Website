@@ -1,0 +1,15 @@
+$kind: http-request
+description: Summary computed on every request, never stored.
+url: "{{baseUrl}}/courses/stats"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      pm.test('Has every summary field', () => {
+          const stats = pm.response.json();
+          pm.expect(stats).to.have.all.keys('total', 'active', 'archived', 'totalCredits', 'averageGrade', 'bySemester');
+          pm.expect(stats.active + stats.archived).to.eql(stats.total);
+      });
+    language: text/javascript
+order: 12000

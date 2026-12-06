@@ -1,0 +1,17 @@
+$kind: http-request
+description: "No Auth overrides the collection's token. Unlike the course GETs, the user list needs a token because it shows every email: 401."
+url: "{{baseUrl}}/users"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('401 Unauthorized', () => pm.response.to.have.status(401));
+      pm.test('JSON error message, no user data', () => {
+          const body = pm.response.json();
+          pm.expect(body.error).to.be.a('string');
+          pm.expect(body).to.not.be.an('array');
+      });
+    language: text/javascript
+order: 16000

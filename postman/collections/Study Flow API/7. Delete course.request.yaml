@@ -1,0 +1,11 @@
+$kind: http-request
+description: Deletes the course (and any tasks, events, study sessions and grades linked to it). Running it again returns 404.
+url: "{{baseUrl}}/courses/{{courseId}}"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204 No Content', () => pm.response.to.have.status(204));
+      pm.test('Empty body', () => pm.expect(pm.response.text()).to.eql(''));
+    language: text/javascript
+order: 7000

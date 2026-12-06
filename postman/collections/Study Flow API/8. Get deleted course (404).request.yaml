@@ -1,0 +1,11 @@
+$kind: http-request
+description: The course deleted in request 7 is gone.
+url: "{{baseUrl}}/courses/{{courseId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('404 Not Found', () => pm.response.to.have.status(404));
+      pm.test('JSON error body', () => pm.expect(pm.response.json()).to.eql({ error: 'Not found' }));
+    language: text/javascript
+order: 8000

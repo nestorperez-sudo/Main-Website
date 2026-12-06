@@ -1,0 +1,26 @@
+$kind: http-request
+description: "Logged in as Alex (id 1, from request 2) and trying to change Sam (id 2): 403. The check happens before the user is looked up."
+url: "{{baseUrl}}/users/2"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Sam Rivera",
+      "email": "sam@example.com",
+      "university": "CUNEF Universidad",
+      "degree": "Data Science, year 2",
+      "weeklyGoal": 10,
+      "dailyGoal": 2,
+      "theme": "system",
+      "language": "es"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('403 Forbidden', () => pm.response.to.have.status(403));
+      pm.test('Error is Forbidden', () => pm.expect(pm.response.json().error).to.eql('Forbidden'));
+    language: text/javascript
+order: 14000

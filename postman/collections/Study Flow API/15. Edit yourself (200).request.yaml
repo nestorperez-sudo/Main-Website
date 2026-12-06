@@ -1,0 +1,30 @@
+$kind: http-request
+description: "Alex changes Alex (the id saved by request 2), with the same values as the seed so the run can be repeated: 200."
+url: "{{baseUrl}}/users/{{userId}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Alex Lopez",
+      "email": "alex@example.com",
+      "university": null,
+      "degree": null,
+      "weeklyGoal": 15,
+      "dailyGoal": 3,
+      "theme": "light",
+      "language": "en"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK: the id in the URL (text) matches the id in the token (number)', () => pm.response.to.have.status(200));
+      pm.test('Returns your own profile, without any password', () => {
+          const user = pm.response.json();
+          pm.expect(user.id).to.eql(Number(pm.collectionVariables.get('userId')));
+          pm.expect(user).to.not.have.any.keys('password', 'passwordHash', 'password_hash');
+      });
+    language: text/javascript
+order: 15000

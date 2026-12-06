@@ -1,0 +1,38 @@
+$kind: http-request
+description: Creates a course. Returns 201, a Location header and the stored course. The id and teacherEmail sent here are ignored.
+url: "{{baseUrl}}/courses"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": 999,
+      "code": "HIS-110",
+      "name": "Economic History",
+      "instructor": "Prof. Clara Ruiz",
+      "meetingTimes": "Fri 10:00 to 12:00",
+      "credits": 4,
+      "semester": "fall-2026",
+      "color": "red",
+      "archived": false,
+      "teacherEmail": "this field is not in the resource and is stripped"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201 Created', () => pm.response.to.have.status(201));
+      pm.test('Location header points to the new course', () => {
+          const course = pm.response.json();
+          pm.expect(pm.response.headers.get('Location')).to.eql(`/api/courses/${course.id}`);
+      });
+      pm.test('Unknown field and client id were ignored', () => {
+          const course = pm.response.json();
+          pm.expect(course).to.not.have.property('teacherEmail');
+          pm.expect(course.id).to.not.eql(999);
+      });
+      // Save the new id for the next requests.
+      pm.collectionVariables.set('courseId', pm.response.json().id);
+    language: text/javascript
+order: 3000

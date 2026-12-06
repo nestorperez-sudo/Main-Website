@@ -1,0 +1,26 @@
+$kind: http-request
+description: "This request is set to No Auth, which overrides the collection's Bearer token: without a token every POST, PUT and DELETE returns 401."
+url: "{{baseUrl}}/courses"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "TOK-401",
+      "name": "Should not be created",
+      "instructor": "Nobody",
+      "credits": 3,
+      "semester": "fall-2026",
+      "color": "blue"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('401 Unauthorized', () => pm.response.to.have.status(401));
+      pm.test('JSON error message', () => pm.expect(pm.response.json().error).to.be.a('string'));
+    language: text/javascript
+order: 13000
