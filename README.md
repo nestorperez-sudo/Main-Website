@@ -928,4 +928,4 @@ Study streak, grade trend, insights, the activity heatmap and the notification l
 ## AI
 
 - Practice 1: `AI/ai-report.docx`
-- Practice 2: `AI/ai-report-p2.docx`. The prompts, AI replies and our iteration log are in `AI/`.
+- Practice 2: `AI/ai-report-p2.docx`. The prompts and screenshots are in AI/Prompts/; the iteration log is in the report.
