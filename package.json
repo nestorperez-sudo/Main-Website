@@ -1,7 +1,7 @@
 {
   "name": "practice1-studyflow",
   "version": "1.0.0",
-  "description": "Study Flow: study planner with an Express REST API and a vanilla JS front end",
+  "description": "Study Flow: study planner with an Express REST API (SQLite, JWT auth); the React front end is in client/",
   "private": true,
   "main": "src/server.js",
   "scripts": {

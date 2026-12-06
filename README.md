@@ -8,16 +8,24 @@ Resources: **courses** (main), tasks, events, study-sessions, grades, users
 
 Requires Node 22+ (needed by `better-sqlite3`; also gives `--env-file`). Nothing else: SQLite comes inside the `better-sqlite3` package. The repo's `.npmrc` (`ignore-scripts=true`) makes npm use the prebuilt SQLite binaries that ship with `better-sqlite3`, so no C++ build tools are needed.
 
+The project has two parts: the API (Express, in the repo root) and the React app (Vite, in `client/`). Run each in its own terminal.
+
 ```
+# Terminal 1: the API
 npm install
 cp .env.example .env     (on Windows: copy .env.example .env) then set a long random JWT_SECRET
 npm run db:reset         builds app.db from migrations/ and loads seed.sql
-npm start          -> open http://localhost:3000
+npm start                API at http://localhost:3000
+
+# Terminal 2: the React app
+cd client
+npm install
+npm run dev          -> open http://localhost:5173
 ```
 
-While developing, `npm run dev` does the same but restarts the server whenever a file changes.
+Open the app at `http://localhost:5173`. Vite serves the pages and forwards every `/api` request to Express (see `client/vite.config.js`), so the browser only ever talks to one origin. The API alone does not serve any page.
 
-Open the site from the server at `http://localhost:3000`, not by double-clicking an HTML file or with a "live server" extension: the pages call the API on the same origin.
+While developing the API, `npm run dev` (in the root) restarts the server whenever a file changes.
 
 Data lives in a SQLite file (`DATABASE_FILE` in `.env`, by default `app.db`) and survives restarts. `npm run db:reset` deletes it and rebuilds it from scratch (stop the server first). `npm run db:migrate` only applies migrations that have not run yet, keeping the data. Seed dates are relative to the moment `db:reset` runs, so there is always something on today's dashboard and schedule: run it again on another day to refresh them.
 
@@ -144,6 +152,7 @@ Deleting a course also deletes its tasks, events, study sessions and grades (`ON
 | --- | --- | --- | --- | --- |
 | POST | /api/auth/signup | | 201 + Location | 400 |
 | POST | /api/auth/login | | 200 | 400, 401 |
+| GET | /api/options | | 200 | |
 | GET | /api/courses | search, semester, archived | 200 | 400 |
 | GET | /api/courses/stats | | 200 | |
 | GET | /api/courses/:id | | 200 | 404 |
@@ -178,6 +187,7 @@ Deleting a course also deletes its tasks, events, study sessions and grades (`ON
 
 Common behaviour:
 
+- `GET /api/options` returns every closed list the client shows in a `<select>` or as buttons (semesters, colours, task types, priorities, reminders, event types, grade types, themes, languages, task sort options), each as `[{ value, label }]`. The values are built from the same constants the validators use, so a select can never offer a value the API rejects.
 - Every `GET` is public except `GET /api/users` and `GET /api/users/:id`, which show emails. Those two, and every `POST`, `PUT` and `DELETE` on the six resources, need the header `Authorization: Bearer <token>` (the token comes from `/api/auth/signup` or `/api/auth/login` and lasts 24 hours). No token, or an invalid or expired one, returns `401 { "error": "…" }`.
 - `PUT` and `DELETE /api/users/:id` only work on your own account (the id in the token). Any other id returns `403 { "error": "Forbidden" }`, checked before the user is looked up.
 - `POST /api/auth/login` returns the same `401 { "error": "Invalid email or password." }` for an unknown email and a wrong password.
@@ -818,6 +828,29 @@ Response:
 
 </details>
 
+<details>
+<summary><strong>Options (lists for the selects)</strong></summary>
+
+**GET /api/options** → `200`
+
+Response:
+```json
+{
+  "semesters": [{"value":"fall-2026","label":"Fall 2026"},{"value":"spring-2027","label":"Spring 2027"}],
+  "colors": [{"value":"blue","label":"Blue"},{"value":"green","label":"Green"},{"value":"red","label":"Red"},{"value":"violet","label":"Violet"}],
+  "taskTypes": [{"value":"assignment","label":"Assignment"},{"value":"exam","label":"Exam"},{"value":"project","label":"Project"},{"value":"personal","label":"Personal"},{"value":"quiz","label":"Quiz"},{"value":"study","label":"Study"},{"value":"reading","label":"Reading"}],
+  "priorities": [{"value":"low","label":"Low"},{"value":"medium","label":"Medium"},{"value":"high","label":"High"}],
+  "reminders": [{"value":"none","label":"No reminder"},{"value":"1-day","label":"1 day before"},{"value":"3-days","label":"3 days before"},{"value":"1-week","label":"1 week before"}],
+  "eventTypes": [{"value":"class","label":"Class"},{"value":"study","label":"Study"},{"value":"exam","label":"Exam"},{"value":"deadline","label":"Deadline"}],
+  "gradeTypes": [{"value":"exam","label":"Exam"},{"value":"assignment","label":"Assignment"},{"value":"project","label":"Project"},{"value":"quiz","label":"Quiz"}],
+  "themes": [{"value":"light","label":"Light"},{"value":"dark","label":"Dark"},{"value":"system","label":"Match my device"}],
+  "languages": [{"value":"en","label":"English"},{"value":"es","label":"Español"}],
+  "taskSorts": [{"value":"due-asc","label":"Date (earliest first)"},{"value":"due-desc","label":"Date (latest first)"},{"value":"subject-asc","label":"Subject (A–Z)"}]
+}
+```
+
+</details>
+
 ## Postman
 
 `postman/studyflow.postman_collection.json` (Collection v2.1) covers sign-up and login, the full CRUD of the main resource, `courses`, and the two authorization rules (401 and 403).
@@ -849,28 +882,36 @@ The collection sets **Authorization → Bearer Token → `{{token}}`** once, at 
 
 ## Front end
 
-Express serves the pages from `public/`. `public/js/api.js` holds `apiRequest(method, path, body)`, the only place that calls `fetch`. It checks `response.ok` and throws an error carrying the server's `errors` list. `public/js/ui.js` has the shared helpers: loading / error / empty messages, errors shown next to each field, and dates. Each page has its own script:
+The React app lives in `client/` (Vite + React). `client/src/api.js` holds `apiRequest(method, path, body)`, the only place that calls `fetch`: it builds the URL, adds the `Authorization` header, checks `response.ok` and returns the JSON or throws an `ApiError` carrying the server's `errors` list.
 
-| Page | Script | Endpoints it calls |
-| --- | --- | --- |
-| `index.html` (dashboard) | `dashboard.js`, `tasks.js` | `GET /api/users`, `/api/courses`, `/api/tasks`, `/api/events`, `/api/study-sessions`, `/api/grades`; `PUT /api/tasks/:id` (tick a priority task); `POST /api/tasks` (Add-task popup) |
-| `courses.html` | `courses.js` | `GET /api/courses?search=&semester=&archived=` (search box, semester select, Active/Archived tabs); `GET /api/courses/stats` (summary under the heading); `POST`, `PUT`, `DELETE /api/courses`; `GET /api/tasks`, `GET /api/grades` (card details); `POST`, `PUT`, `DELETE /api/grades` (detail dialog) |
-| `tasks.html` | `tasks.js` | `GET /api/tasks`, `GET /api/courses` (course names, course select); `POST /api/tasks` (popup); `PUT /api/tasks/:id` (edit, tick as done); `DELETE /api/tasks/:id` |
-| `schedule.html` | `schedule.js` | `GET /api/events`, `GET /api/courses`; `POST`, `PUT`, `DELETE /api/events` |
-| `statistics.html` | `statistics.js` | `GET /api/users` (weekly goal), `/api/courses`, `/api/tasks`, `/api/study-sessions`; `POST`, `PUT`, `DELETE /api/study-sessions` |
-| `settings.html` | `settings.js` | `GET /api/users`; `PUT /api/users/:id` (Save changes); `DELETE /api/users/:id` (Delete account) |
-| `login.html` | `login.js` | `POST /api/users` (sign-up: name, email, password). Sign-in is still a prototype until Part B. |
+| File | What it does |
+| --- | --- |
+| `main.jsx`, `App.jsx` | Providers and the routes: `/`, `/schedule`, `/tasks`, `/courses`, `/statistics`, `/settings`, `/login` |
+| `context/AuthContext.jsx` | `useAuth()`: the logged-in user, `login()`, `signup()`, `logout()`. Keeps the token in `localStorage` |
+| `context/OptionsContext.jsx` | Loads `GET /api/options` once; every select and button group reads its list from it |
+| `hooks/useApi.js` | **Custom hook.** `useApi("/courses")` returns `{ data, loading, error, reload, setData }`, so a page does not repeat `useState` + `useEffect` + `try/catch` for every resource |
+| `hooks/useFormErrors.js` | Custom hook for the messages of one form: under each field (400 and browser validation) and one at the bottom |
+| `hooks/useStylesheet.js` | Loads `styles.css` for the app pages and `login.css` for the login page, and removes it afterwards: both style `body`, `a`, `h1` and `.sidebar-logo`, so they cannot be loaded together |
+| `components/` | `Layout` (sidebar, header), `Dialog`, `TaskPopup`, `Status` (loading / error / empty), `FieldError`, `Notifications` |
 
-`main.js` runs on every app page and has no API calls: sidebar, popup open/close, notifications popover and the Weekly/Daily switch.
+| Page | Endpoints it calls |
+| --- | --- |
+| `/` Dashboard | `GET /api/courses`, `/tasks`, `/events`, `/study-sessions`, `/grades`; `PUT /api/tasks/:id` (tick a priority task); `POST /api/tasks` (Add-task popup) |
+| `/courses` | `GET /api/courses?search=&semester=&archived=` (filters run on the server); `GET /api/courses/stats`; `POST`, `PUT`, `DELETE /api/courses`; `GET /api/tasks`, `/api/grades`; `POST`, `PUT`, `DELETE /api/grades` |
+| `/tasks` | `GET /api/tasks`, `/api/courses`; `POST`, `PUT`, `DELETE /api/tasks` |
+| `/schedule` | `GET /api/events`, `/api/courses`; `POST`, `PUT`, `DELETE /api/events` |
+| `/statistics` | `GET /api/courses`, `/tasks`, `/study-sessions`; `POST`, `PUT`, `DELETE /api/study-sessions` |
+| `/settings` | `GET /api/users/:id`; `PUT /api/users/:id` (Save changes); `DELETE /api/users/:id` (Delete account) |
+| `/login` | `POST /api/auth/login`, `POST /api/auth/signup` |
 
-Lists that are not resources are fixed `<select>` lists or buttons in the HTML, using exactly the values the validators accept: task type, priority and reminder; course semester and colour; event type; grade type; theme and language. Courses are a resource, so every course select is filled from `GET /api/courses`.
+Every list in a `<select>` comes from `GET /api/options` (the lists of courses come from `GET /api/courses`). Reading is public, so every page opens without logging in; adding, editing and deleting is disabled until the person logs in (the controls show "Log in to…"). Settings only ever loads the logged-in user's own account, because that is the only one the API lets you edit or delete.
 
-Without login, the app treats the first user as "you" (dashboard greeting, weekly goal, settings). Study streak, grade trend, insights, the activity heatmap and the dashboard mini calendar are still static decoration.
+Study streak, grade trend, insights, the activity heatmap and the notification list are still sample data: the brief has no resource for them.
 
 ## Design decisions
 
 - **Invalid query parameters are rejected with `400`, not ignored.** If `?archived=yes` were ignored, the client would get every course and believe the filter worked. A `400` with the same `{ errors }` shape as the validators makes the mistake visible. Query parameters the API does not know are ignored.
-- **`express.static` is mounted in `app.js` after the logger and JSON parser and before the `/api` routers.** Page requests are logged like API calls. Pages and API never share a path (`/courses.html` vs `/api/courses`), so the order between them does not change behaviour. Both come before the JSON 404 and the error handler, which must be last.
+- **The API serves no pages (`express.static` was removed).** The React app in `client/` is served by Vite, which forwards `/api` to Express, so the browser sees one origin. `public/` stays in the git history from Practice 1.
 - **Searching and filtering happen on the server.** The client only sends the query string and shows what comes back. The browser never has to download every item to filter it, and the rule for what matches lives in one place that every client (the pages, Postman) shares.
 - **Validators check shape; controllers check that `courseId` exists and that an email is free.** A validator only looks at the request body. Whether a course with that id exists, or another user already has that email, depends on the stored data, so the controller checks it (`controllers/courseCheck.js`, `controllers/emailCheck.js`) and adds the problem to the same error list, so every error still comes back at once. The database's FOREIGN KEY and UNIQUE constraints are a safety net behind these checks, but on their own they would give a `500` instead of a message next to the field.
 - **Routes → controllers → models → database.** Only `src/models/` runs SQL, one model per resource, with the same method names the controllers used with the old in-memory store (`findAll`, `findById`, `insert`, `replace`, `remove`). `src/db/connection.js` opens the file once and turns on foreign keys; `src/models/index.js` hands that connection to every model.
